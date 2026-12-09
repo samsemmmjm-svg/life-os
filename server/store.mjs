@@ -71,7 +71,6 @@ function writeSnapshot(path, bytes) {
     } finally {
       closeSync(fd);
     }
-    // Rename last: a failed write must leave the previous SQLite file untouched.
     renameSync(temp, path);
   } catch (error) {
     try { unlinkSync(temp); } catch { /* Best-effort cleanup. */ }
@@ -141,8 +140,6 @@ export async function openStore(filePath) {
   const first = (sql, params) => query(sql, params, 1)[0] ?? null;
 
   function mutate(operation, forceSnapshot = false) {
-    // sql.js lives in memory. Keep the transaction and snapshot synchronous so
-    // no request can observe a committed change until it is saved to disk.
     db.run('BEGIN IMMEDIATE');
     try {
       const result = operation();
@@ -150,7 +147,7 @@ export async function openStore(filePath) {
       db.run('COMMIT');
       if (changed) {
         const next = db.export();
-        db.run('PRAGMA foreign_keys = ON'); // export() reopens SQLite and resets PRAGMAs.
+        db.run('PRAGMA foreign_keys = ON');
         writeSnapshot(path, next);
         lastGood = next;
       }
@@ -165,4 +162,221 @@ export async function openStore(filePath) {
   try {
     const {user_version: version} = first('PRAGMA user_version');
     if (version === 0) mutate(() => db.run(schema), true);
-    
+    else if (version !== 1) throw new Error('Unsupported database schema version');
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+
+  const getHabit = (id) => first(`SELECT ${habitFields} FROM habits WHERE id = ?`, [id]);
+  function habitAt(habit, asOf) {
+    if (!habit) return null;
+    const rows = query('SELECT day FROM habit_completions WHERE habit_id = ? AND day <= ?', [habit.id, asOf]);
+    return summarizeHabit(habit, asOf, new Set(rows.map(({day}) => day)));
+  }
+
+  return {
+    listTasks: () => query(`SELECT ${taskFields} FROM tasks ORDER BY id DESC`),
+    getTask: (id) => first(`SELECT ${taskFields} FROM tasks WHERE id = ?`, [id]),
+    createTask(task) {
+      const stamp = now();
+      return mutate(() => first(`INSERT INTO tasks (title, details, status, priority, due_date, completed_date, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${taskFields}`, [...taskValues(task), stamp, stamp]));
+    },
+    updateTask(id, task) {
+      return mutate(() => first(`UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due_date = ?, completed_date = ?, updated_at = ?
+        WHERE id = ? RETURNING ${taskFields}`, [...taskValues(task), now(), id]));
+    },
+    deleteTask: (id) => mutate(() => first('DELETE FROM tasks WHERE id = ? RETURNING id', [id])),
+
+    listNotes(q = '') {
+      return query(`SELECT ${noteFields} FROM notes
+        WHERE ?1 = '' OR instr(lower(title), lower(?1)) > 0 OR instr(lower(body), lower(?1)) > 0
+          OR EXISTS (SELECT 1 FROM json_each(notes.tags) AS tag WHERE instr(lower(tag.value), lower(?1)) > 0)
+        ORDER BY updated_at DESC, id DESC`, [q]).map(parseNote);
+    },
+    getNote: (id) => parseNote(first(`SELECT ${noteFields} FROM notes WHERE id = ?`, [id])),
+    createNote({title, body, tags}) {
+      const stamp = now();
+      return mutate(() => parseNote(first(`INSERT INTO notes (title, body, tags, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?) RETURNING ${noteFields}`, [title, body, JSON.stringify(tags), stamp, stamp])));
+    },
+    updateNote(id, {title, body, tags}) {
+      return mutate(() => parseNote(first(`UPDATE notes SET title = ?, body = ?, tags = ?, updated_at = ?
+        WHERE id = ? RETURNING ${noteFields}`, [title, body, JSON.stringify(tags), now(), id])));
+    },
+    deleteNote: (id) => mutate(() => first('DELETE FROM notes WHERE id = ? RETURNING id', [id])),
+
+    listHabits(asOf) {
+      const completions = new Map();
+      for (const {habitId, day} of query('SELECT habit_id AS habitId, day FROM habit_completions WHERE day <= ?', [asOf])) {
+        if (!completions.has(habitId)) completions.set(habitId, new Set());
+        completions.get(habitId).add(day);
+      }
+      return query(`SELECT ${habitFields} FROM habits ORDER BY id ASC`).map((habit) => summarizeHabit(habit, asOf, completions.get(habit.id)));
+    },
+    getHabit,
+    createHabit({name, description}, asOf) {
+      const stamp = now();
+      return mutate(() => habitAt(first(`INSERT INTO habits (name, description, created_at, updated_at)
+        VALUES (?, ?, ?, ?) RETURNING ${habitFields}`, [name, description, stamp, stamp]), asOf));
+    },
+    updateHabit(id, {name, description}, asOf) {
+      return mutate(() => habitAt(first(`UPDATE habits SET name = ?, description = ?, updated_at = ?
+        WHERE id = ? RETURNING ${habitFields}`, [name, description, now(), id]), asOf));
+    },
+    deleteHabit: (id) => mutate(() => first('DELETE FROM habits WHERE id = ? RETURNING id', [id])),
+    setCompletion(id, day, done, asOf) {
+      const habit = getHabit(id);
+      if (!habit) return null;
+      return mutate(() => {
+        if (done) {
+          db.run('INSERT INTO habit_completions (habit_id, day) VALUES (?, ?) ON CONFLICT DO NOTHING', [id, day]);
+        } else {
+          db.run('DELETE FROM habit_completions WHERE habit_id = ? AND day = ?', [id, day]);
+        }
+        return habitAt(habit, asOf);
+      });
+    },
+
+    listSessions: () => query(`SELECT ${sessionFields} FROM sessions ORDER BY ended_at DESC, id DESC`),
+    createSession({id, kind, minutes, date, endedAt, label}) {
+      const saved = first(`SELECT ${sessionFields} FROM sessions WHERE id = ?`, [id]);
+      if (saved) return {session: saved, created: false};
+      const session = mutate(() => first(`INSERT INTO sessions (id, kind, minutes, date, ended_at, label)
+        VALUES (?, ?, ?, ?, ?, ?) RETURNING ${sessionFields}`, [id, kind, minutes, date, endedAt, label]));
+      return {session, created: true};
+    },
+    updateSession: (id, label) => mutate(() => first(`UPDATE sessions SET label = ? WHERE id = ? RETURNING ${sessionFields}`, [label, id])),
+    deleteSession: (id) => mutate(() => first('DELETE FROM sessions WHERE id = ? RETURNING id', [id])),
+
+    getTimerSettings: () => first(`SELECT ${settingsFields} FROM timer_settings WHERE id = 1`),
+    updateTimerSettings: ({focusMinutes, breakMinutes}) => mutate(() => first(`UPDATE timer_settings
+      SET focus_minutes = ?, break_minutes = ? WHERE id = 1 RETURNING ${settingsFields}`, [focusMinutes, breakMinutes])),
+
+    exportBackup() {
+      const tasks = query(`SELECT id, title, details, status, priority, due_date AS dueDate, completed_date AS completedDate, created_at AS createdAt, updated_at AS updatedAt FROM tasks ORDER BY id ASC`);
+      const notes = query(`SELECT id, title, body, tags, created_at AS createdAt, updated_at AS updatedAt FROM notes ORDER BY id ASC`).map(parseNote);
+      const habits = query(`SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM habits ORDER BY id ASC`);
+      const habitCompletions = query(`SELECT habit_id AS habitId, day FROM habit_completions ORDER BY habit_id ASC, day ASC`);
+      const sessions = query(`SELECT id, kind, minutes, date, ended_at AS endedAt, label FROM sessions ORDER BY ended_at ASC, id ASC`);
+      const timerSettings = first(`SELECT focus_minutes AS focusMinutes, break_minutes AS breakMinutes FROM timer_settings WHERE id = 1`) ?? {focusMinutes: 25, breakMinutes: 5};
+      return {
+        version: 1,
+        exportedAt: now(),
+        data: {tasks, notes, habits, habitCompletions, sessions, timerSettings},
+      };
+    },
+
+    importBackup(rawPayload, asOf) {
+      const source = rawPayload?.data && typeof rawPayload.data === 'object' ? rawPayload.data : rawPayload;
+      if (!source || typeof source !== 'object') {
+        throw new Error('صيغة ملف النسخة الاحتياطية غير صالحة.');
+      }
+
+      const tasks = Array.isArray(source.tasks) ? source.tasks : [];
+      const notes = Array.isArray(source.notes) ? source.notes : [];
+      const habits = Array.isArray(source.habits) ? source.habits : [];
+      const habitCompletions = Array.isArray(source.habitCompletions) ? source.habitCompletions : [];
+      const sessions = Array.isArray(source.sessions) ? source.sessions : [];
+      const rawSettings = source.timerSettings && typeof source.timerSettings === 'object' ? source.timerSettings : {};
+      const focusMinutes = Number.isInteger(rawSettings.focusMinutes) ? rawSettings.focusMinutes : 25;
+      const breakMinutes = Number.isInteger(rawSettings.breakMinutes) ? rawSettings.breakMinutes : 5;
+
+      return mutate(() => {
+        db.run('DELETE FROM habit_completions');
+        db.run('DELETE FROM habits');
+        db.run('DELETE FROM tasks');
+        db.run('DELETE FROM notes');
+        db.run('DELETE FROM sessions');
+
+        const habitIdMap = new Map();
+        for (const habit of habits) {
+          const name = String(habit?.name ?? '').trim();
+          if (!name) continue;
+          const description = String(habit?.description ?? '');
+          const createdAt = String(habit?.createdAt || now());
+          const updatedAt = String(habit?.updatedAt || createdAt);
+          const inserted = first(
+            'INSERT INTO habits (name, description, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id',
+            [name, description, createdAt, updatedAt]
+          );
+          if (habit?.id !== undefined && inserted?.id !== undefined) {
+            habitIdMap.set(habit.id, inserted.id);
+          }
+        }
+
+        const completionPairs = new Set();
+        for (const item of habitCompletions) {
+          const mappedHabitId = habitIdMap.get(item?.habitId);
+          const day = String(item?.day ?? '').trim();
+          if (!mappedHabitId || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+          const key = `${mappedHabitId}:${day}`;
+          if (completionPairs.has(key)) continue;
+          completionPairs.add(key);
+          db.run('INSERT INTO habit_completions (habit_id, day) VALUES (?, ?) ON CONFLICT DO NOTHING', [mappedHabitId, day]);
+        }
+
+        for (const task of tasks) {
+          const title = String(task?.title ?? '').trim();
+          if (!title) continue;
+          const details = String(task?.details ?? '');
+          const status = ['today', 'upcoming', 'done'].includes(task?.status) ? task.status : 'today';
+          const priority = ['low', 'medium', 'high'].includes(task?.priority) ? task.priority : 'medium';
+          const dueDate = task?.dueDate ? String(task.dueDate) : null;
+          const completedDate = status === 'done' ? String(task?.completedDate || asOf) : null;
+          const createdAt = String(task?.createdAt || now());
+          const updatedAt = String(task?.updatedAt || createdAt);
+          db.run(
+            'INSERT INTO tasks (title, details, status, priority, due_date, completed_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [title, details, status, priority, dueDate, completedDate, createdAt, updatedAt]
+          );
+        }
+
+        for (const note of notes) {
+          const title = String(note?.title ?? '').trim();
+          const body = String(note?.body ?? '');
+          if (!title && !body) continue;
+          const tags = Array.isArray(note?.tags) ? note.tags.map((t) => String(t).trim()).filter(Boolean) : [];
+          const createdAt = String(note?.createdAt || now());
+          const updatedAt = String(note?.updatedAt || createdAt);
+          db.run(
+            'INSERT INTO notes (title, body, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+            [title || 'بدون عنوان', body, JSON.stringify(tags), createdAt, updatedAt]
+          );
+        }
+
+        for (const session of sessions) {
+          const kind = session?.kind === 'break' ? 'break' : 'focus';
+          const maxMin = kind === 'focus' ? 180 : 60;
+          const rawMin = Number(session?.minutes);
+          const minutes = Number.isInteger(rawMin) && rawMin >= 1 && rawMin <= maxMin ? rawMin : (kind === 'focus' ? 25 : 5);
+          const date = /^\d{4}-\d{2}-\d{2}$/.test(String(session?.date ?? '')) ? String(session.date) : asOf;
+          const endedAt = String(session?.endedAt || now());
+          const label = String(session?.label ?? '');
+          const id = String(session?.id || randomUUID());
+          db.run(
+            'INSERT OR IGNORE INTO sessions (id, kind, minutes, date, ended_at, label) VALUES (?, ?, ?, ?, ?, ?)',
+            [id, kind, minutes, date, endedAt, label]
+          );
+        }
+
+        const safeFocus = focusMinutes >= 1 && focusMinutes <= 180 ? focusMinutes : 25;
+        const safeBreak = breakMinutes >= 1 && breakMinutes <= 60 ? breakMinutes : 5;
+        db.run('UPDATE timer_settings SET focus_minutes = ?, break_minutes = ? WHERE id = 1', [safeFocus, safeBreak]);
+
+        return {
+          tasksCount: first('SELECT COUNT(*) AS count FROM tasks')?.count ?? 0,
+          notesCount: first('SELECT COUNT(*) AS count FROM notes')?.count ?? 0,
+          habitsCount: first('SELECT COUNT(*) AS count FROM habits')?.count ?? 0,
+          sessionsCount: first('SELECT COUNT(*) AS count FROM sessions')?.count ?? 0,
+        };
+      }, true);
+    },
+
+    close() {
+      db.close();
+      lastGood = undefined;
+    },
+  };
+}
