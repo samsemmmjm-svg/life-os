@@ -62,7 +62,7 @@ app.use((err, _req, res, _next) => {
 const server = app.listen(port, host, () => {
   console.log(`مسار: http://${host === '::1' ? '[::1]' : '127.0.0.1'}:${port}/`);
   console.log(`SQLite: ${file}`);
-  if (host === '0.0.0.0') console.warn('تنبيه: يستمع الخادم على كل واجهات الشبكة، ولا يتطلب تسجيل دخول.');
+  if (host === '0.0.0.0') console.warn('تنبيه: يستمع الخادم على كل واجهات الشبكة مع حماية رمز الدخول للـ API.');
 });
 server.on('error', (error) => {
   console.error(error.message);
