@@ -1,5 +1,5 @@
-import {useCallback, useEffect, useState, type FormEvent} from 'react';
-import {BellRing, CircleAlert, ClipboardList, Download, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
+import {useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {BellRing, CircleAlert, ClipboardList, Download, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
 import {Dashboard} from './Dashboard';
 import {Tasks} from './Tasks';
@@ -19,6 +19,49 @@ const links: {id: Page; title: string; icon: LucideIcon}[] = [
 const readPage = () => links.find(({id}) => `#${id}` === location.hash)?.id ?? 'home';
 
 type InstallPrompt = Event & {prompt(): Promise<unknown>; userChoice: Promise<{outcome: 'accepted' | 'dismissed'}>};
+
+type PendingImport = {
+  fileName: string;
+  payload: Record<string, unknown>;
+  exportedAt?: string;
+  counts: {tasks: number; notes: number; habits: number; sessions: number};
+};
+
+type ImportSummary = {
+  tasksCount: number;
+  notesCount: number;
+  habitsCount: number;
+  sessionsCount: number;
+};
+
+function parseBackupPreview(fileName: string, rawText: string): PendingImport {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('الملف المحدد ليس ملف JSON صالحًا.');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('بنية ملف النسخة الاحتياطية غير صالحة.');
+  }
+  const obj = parsed as Record<string, unknown>;
+  const source = obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
+    ? (obj.data as Record<string, unknown>)
+    : obj;
+  const countArr = (key: string) => (Array.isArray(source[key]) ? source[key].length : 0);
+  const exportedAt = typeof obj.exportedAt === 'string' ? obj.exportedAt : undefined;
+  return {
+    fileName,
+    payload: obj,
+    exportedAt,
+    counts: {
+      tasks: countArr('tasks'),
+      notes: countArr('notes'),
+      habits: countArr('habits'),
+      sessions: countArr('sessions'),
+    },
+  };
+}
 
 function Install() {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
@@ -114,6 +157,11 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{type: 'success' | 'error'; text: string} | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const reload = () => setRevision((value) => value + 1);
   const mutate = useCallback((f: (before: Data) => Data) => setData((before) => before ? f(before) : before), []);
   const addSession = useCallback((session: Session) => mutate((before) => ({...before, sessions: putRow(before.sessions, session)})), [mutate]);
@@ -179,6 +227,70 @@ export default function App() {
     await logoutSession();
     setData(null);
     setLocked(true);
+  };
+
+  const exportBackup = async () => {
+    setExporting(true);
+    setBackupNotice(null);
+    try {
+      const snapshot = await api<unknown>('/backup/export');
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], {type: 'application/json;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `life-os-backup-${dayKey()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setBackupNotice({type: 'success', text: 'تم تصدير النسخة الاحتياطية بنجاح.'});
+    } catch (error) {
+      if (handleApiError(error)) return;
+      setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر تصدير النسخة الاحتياطية.'});
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const onFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBackupNotice(null);
+    try {
+      const text = await file.text();
+      setPendingImport(parseBackupPreview(file.name, text));
+    } catch (error) {
+      setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر قراءة ملف النسخة الاحتياطية.'});
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!pendingImport) return;
+    setImporting(true);
+    setBackupNotice(null);
+    try {
+      const result = await api<{imported: boolean; summary: ImportSummary}>(
+        listFor('/backup/import', date),
+        'POST',
+        pendingImport.payload
+      );
+      setPendingImport(null);
+      reload();
+      const s = result.summary;
+      setBackupNotice({
+        type: 'success',
+        text: `تم استيراد النسخة بنجاح (${s.tasksCount} مهام، ${s.notesCount} ملاحظات، ${s.habitsCount} عادات، ${s.sessionsCount} جلسات).`,
+      });
+    } catch (error) {
+      if (handleApiError(error)) {
+        setPendingImport(null);
+        return;
+      }
+      setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر استيراد النسخة الاحتياطية.'});
+    } finally {
+      setImporting(false);
+    }
   };
 
   const syncTask = (task: Task) => {mutate((before) => ({...before, tasks: putRow(before.tasks, task)})); return task;};
@@ -296,6 +408,25 @@ export default function App() {
     <header className="app-header shell flex items-center justify-between gap-4">
       <Brand/>
       <div className="flex items-center gap-2">
+        {!locked && data && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{display: 'none'}}
+              onChange={(event) => void onFileSelected(event)}
+            />
+            <button type="button" className="button secondary" onClick={() => void exportBackup()} disabled={exporting || importing} title="تصدير نسخة احتياطية JSON">
+              {exporting ? <LoaderCircle className="spin" size={17}/> : <FileDown size={17}/>}
+              <span>تصدير</span>
+            </button>
+            <button type="button" className="button secondary" onClick={() => fileInputRef.current?.click()} disabled={exporting || importing} title="استيراد نسخة احتياطية JSON">
+              {importing ? <LoaderCircle className="spin" size={17}/> : <FileUp size={17}/>}
+              <span>استيراد</span>
+            </button>
+          </>
+        )}
         <Install/>
         {!locked && data && (
           <button type="button" className="button secondary" onClick={() => void logout()} title="تسجيل الخروج">
@@ -305,6 +436,13 @@ export default function App() {
       </div>
     </header>
     <main id="content" className="shell main-shell" tabIndex={-1}>
+      {backupNotice && (
+        <div className={`notice ${backupNotice.type === 'success' ? 'success' : ''} top-notice`} role={backupNotice.type === 'error' ? 'alert' : 'status'}>
+          <CircleAlert size={19}/>
+          <span>{backupNotice.text}</span>
+          <button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={() => setBackupNotice(null)}><X size={17}/></button>
+        </div>
+      )}
       {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{timer.alert}</span><button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={timer.clearAlert}><X size={17}/></button></div>}
       {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>جارٍ تحميل يومك…</div> : <Empty icon={CircleAlert} title="تعذّر الاتصال بالخادم المحلي" text={issue || 'شغّل التطبيق ثم أعد المحاولة.'} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>إعادة المحاولة</button>}/> : <>
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>أعد المحاولة</button></div>}
@@ -314,6 +452,26 @@ export default function App() {
         {page === 'habits' && <Habits habits={data.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} settings={data.timerSettings} sessions={data.sessions} mutation={focusMutation}/>}
       </>}
+      {pendingImport && (
+        <Modal title="تأكيد استيراد النسخة الاحتياطية" onClose={() => !importing && setPendingImport(null)}>
+          <div className="form-stack">
+            <p style={{margin: 0}}>سيتم استبدال بياناتك الحالية بمحتوى الملف <strong>{pendingImport.fileName}</strong>. يُفضّل تصدير نسخة احتياطية حالية أولاً إذا لم تفعل.</p>
+            <ul style={{margin: 0, paddingInlineStart: 20}}>
+              <li>المهام: <strong>{pendingImport.counts.tasks}</strong></li>
+              <li>الملاحظات: <strong>{pendingImport.counts.notes}</strong></li>
+              <li>العادات: <strong>{pendingImport.counts.habits}</strong></li>
+              <li>الجلسات: <strong>{pendingImport.counts.sessions}</strong></li>
+            </ul>
+            {pendingImport.exportedAt && <p className="muted" style={{margin: 0}}>تاريخ التصدير: {pendingImport.exportedAt}</p>}
+            <div className="form-actions">
+              <button type="button" className="button secondary" onClick={() => setPendingImport(null)} disabled={importing}>إلغاء</button>
+              <button type="button" className="button primary" onClick={() => void confirmImport()} disabled={importing}>
+                {importing ? <><LoaderCircle className="spin" size={16}/>جارٍ الاستيراد…</> : 'تأكيد الاستبدال'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </main>
     {!locked && (
       <nav className="bottom-nav" aria-label="التنقل الرئيسي"><div className="nav-inner shell">
