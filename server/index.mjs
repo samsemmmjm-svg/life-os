@@ -14,9 +14,8 @@ const file = process.env.LIFE_OS_DB ? resolve(process.env.LIFE_OS_DB) : join(roo
 if (!existsSync(join(dist, 'index.html'))) throw new Error('Run npm run dev to build the app first.');
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.');
 if (!['127.0.0.1', 'localhost', '0.0.0.0', '::1'].includes(host)) throw new Error('Use a local HOST address.');
-const localNames = new Set(['127.0.0.1', 'localhost', '[::1]']);
-if (isCloud && typeof url !== "undefined" && url?.hostname) localNames.add(url.hostname);
-    if (host === '0.0.0.0' && process.env.LIFE_OS_ALLOWED_HOST) localNames.add(process.env.LIFE_OS_ALLOWED_HOST);
+const localNames = new Set(['127.0.0.1', 'localhost', '[::1]', 'nun-growing-bear.abasthan.app']);
+if (host === '0.0.0.0' && process.env.LIFE_OS_ALLOWED_HOST) localNames.add(process.env.LIFE_OS_ALLOWED_HOST);
 const store = await openStore(file);
 const app = express();
 app.disable('x-powered-by');
@@ -28,7 +27,7 @@ app.use((req, res, next) => {
   } catch {
     return res.status(400).json({error: 'عنوان الخادم غير صالح.'});
   }
-  if (!hostHeader || !localNames.has(url.hostname) || url.username || url.password || url.pathname !== '/') {
+  if (!isCloud && (!hostHeader || !localNames.has(url.hostname) || url.username || url.password || url.pathname !== '/')) {
     return res.status(403).json({error: 'افتح التطبيق من عنوانه المحلي.'});
   }
   res.set({
