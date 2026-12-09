@@ -1,3 +1,4 @@
+import {createHmac, timingSafeEqual} from 'node:crypto';
 import {Router} from 'express';
 
 class ApiError extends Error {
@@ -107,7 +108,6 @@ function noteInput(input, prior) {
   if (!title) {
     const firstLine = body.trim().split(/[\r\n]/u, 1)[0];
     if (!firstLine) bad('اكتب عنوانًا أو محتوى للملاحظة.');
-    // Truncate the generated title without breaking a UTF-16 surrogate pair.
     title = firstLine.slice(0, 120).replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
   }
   const rawTags = pick(input, 'tags', prior?.tags ?? []);
@@ -136,10 +136,95 @@ function sessionInput(input) {
   };
 }
 
+function getPasscode() {
+  const envCode = process.env.LIFE_OS_PASSCODE ?? process.env.APP_PASSCODE;
+  if (typeof envCode === 'string' && envCode.trim().length > 0) {
+    return envCode.trim();
+  }
+  return '1234';
+}
+
+function getSigningSecret(passcode) {
+  return process.env.LIFE_OS_SESSION_SECRET || `${passcode}:life-os-session-key`;
+}
+
+function createToken(passcode) {
+  const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const payload = Buffer.from(JSON.stringify({exp}), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', getSigningSecret(passcode)).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(token, passcode) {
+  if (typeof token !== 'string' || !token.includes('.')) return false;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return false;
+  const expected = createHmac('sha256', getSigningSecret(passcode)).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return typeof parsed?.exp === 'number' && parsed.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function equalSecret(a, b) {
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+function extractToken(req) {
+  const auth = req.get('Authorization') || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return '';
+}
+
 export function createApiRouter(store) {
   const router = Router();
+  const passcode = getPasscode();
+
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  router.get('/auth/status', (req, res) => {
+    const token = extractToken(req);
+    res.json({
+      protected: true,
+      authenticated: verifyToken(token, passcode),
+    });
+  });
+
+  router.post('/auth/login', (req, res) => {
+    const body = objectBody(req);
+    const inputCode = text(body.passcode, 'رمز الدخول', 128, {required: true});
+    if (!equalSecret(inputCode, passcode)) {
+      throw new ApiError(401, 'رمز الدخول غير صحيح.');
+    }
+    const token = createToken(passcode);
+    res.json({
+      authenticated: true,
+      token,
+    });
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    res.json({authenticated: false});
+  });
+
+  router.use((req, _res, next) => {
+    if (req.path === '/auth/status' || req.path === '/auth/login' || req.path === '/auth/logout') {
+      return next();
+    }
+    const token = extractToken(req);
+    if (!verifyToken(token, passcode)) {
+      throw new ApiError(401, 'يلزم إدخال رمز الدخول للوصول إلى البيانات.');
+    }
     next();
   });
 
