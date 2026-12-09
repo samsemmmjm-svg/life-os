@@ -15,7 +15,7 @@ if (!existsSync(join(dist, 'index.html'))) throw new Error('Run npm run dev to b
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.');
 if (!['127.0.0.1', 'localhost', '0.0.0.0', '::1'].includes(host)) throw new Error('Use a local HOST address.');
 const localNames = new Set(['127.0.0.1', 'localhost', '[::1]']);
-if (isCloud && url.hostname) localNames.add(url.hostname);
+if (isCloud && typeof url !== "undefined" && url?.hostname) localNames.add(url.hostname);
     if (host === '0.0.0.0' && process.env.LIFE_OS_ALLOWED_HOST) localNames.add(process.env.LIFE_OS_ALLOWED_HOST);
 const store = await openStore(file);
 const app = express();
