@@ -239,6 +239,20 @@ export function createApiRouter(store) {
     });
   });
 
+  router.get('/backup/export', (_req, res) => {
+    res.json(store.exportBackup());
+  });
+
+  router.post('/backup/import', (req, res) => {
+    const body = objectBody(req);
+    const asOf = viewDay(req);
+    const summary = store.importBackup(body, asOf);
+    res.json({
+      imported: true,
+      summary,
+    });
+  });
+
   const remove = (parseId, deleteRow, missing) => (req, res) => {
     found(deleteRow(parseId(req.params.id)), missing);
     res.status(204).end();
