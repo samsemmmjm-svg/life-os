@@ -10,27 +10,75 @@ export type SessionKind = 'focus' | 'break';
 export type Session = {id: string; kind: SessionKind; minutes: number; date: string; endedAt: string; label: string};
 export type TimerSettings = {focusMinutes: number; breakMinutes: number};
 export type Data = {tasks: Task[]; notes: Note[]; habits: Habit[]; sessions: Session[]; timerSettings: TimerSettings};
+export type AuthStatus = {protected: boolean; authenticated: boolean};
+
+const AUTH_TOKEN_KEY = 'life_os_auth_token';
+
+export function getAuthToken(): string {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token: string): void {
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAuthToken(): void {
+  setAuthToken('');
+}
 
 export class ApiError extends Error {
   constructor(message: string, readonly status = 0) { super(message); }
 }
 
 export async function api<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    ...(body ? {'Content-Type': 'application/json'} : {}),
+    ...(token ? {Authorization: `Bearer ${token}`} : {}),
+  };
+
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method, signal, cache: 'no-store',
-      ...(body ? {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {}),
+      method,
+      signal,
+      cache: 'no-store',
+      ...(Object.keys(headers).length ? {headers} : {}),
+      ...(body ? {body: JSON.stringify(body)} : {}),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError('الخادم المحلي لا يستجيب. شغّله ثم حاول مرة أخرى.');
   }
   if (!response.ok) {
+    if (response.status === 401 && path !== '/auth/login') {
+      clearAuthToken();
+    }
     const result = await response.json().catch(() => null);
     throw new ApiError(result?.error || 'تعذّر إتمام الطلب.', response.status);
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export const authStatus = (signal?: AbortSignal) => api<AuthStatus>('/auth/status', 'GET', undefined, signal);
+
+export async function loginWithPasscode(passcode: string): Promise<void> {
+  const result = await api<{authenticated: boolean; token: string}>('/auth/login', 'POST', {passcode});
+  if (result?.token) setAuthToken(result.token);
+}
+
+export async function logoutSession(): Promise<void> {
+  await api<{authenticated: boolean}>('/auth/logout', 'POST').catch(() => undefined);
+  clearAuthToken();
 }
 
 export const listFor = (path: string, date: string) => `${path}?date=${encodeURIComponent(date)}`;
