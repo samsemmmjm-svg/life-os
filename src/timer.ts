@@ -1,0 +1,102 @@
+import {useCallback, useEffect, useState} from 'react';
+import {api, kindName, type Session, type SessionKind} from './api';
+import {dayKey} from './time';
+
+const timerKey = 'masar.timer.v1';
+const queueKey = 'masar.sessions.pending.v1';
+let audio: AudioContext | undefined;
+
+type State = {kind: SessionKind; minutes: number; remaining: number; deadline: number | null; id: string | null};
+const read = <T,>(key: string, otherwise: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? otherwise; } catch { return otherwise; } };
+const write = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Private browsing can block storage. */ } };
+const blank = (kind: SessionKind, minutes: number): State => ({kind, minutes, remaining: minutes * 60_000, deadline: null, id: null});
+const validKind = (kind: unknown): kind is SessionKind => kind === 'focus' || kind === 'break';
+const validMinutes = (minutes: number, kind: SessionKind) => Number.isInteger(minutes) && minutes >= 1 && minutes <= (kind === 'focus' ? 180 : 60);
+const load = (): State => {
+  const old = read<Partial<State> | null>(timerKey, null);
+  if (old && validKind(old.kind) && typeof old.minutes === 'number' && validMinutes(old.minutes, old.kind) && typeof old.remaining === 'number' && old.remaining >= 0 && old.remaining <= old.minutes * 60_000 && (old.deadline === null || (typeof old.deadline === 'number' && Number.isFinite(old.deadline) && typeof old.id === 'string')) && (old.id === null || typeof old.id === 'string')) return old as State;
+  return blank('focus', 25);
+};
+function unlockSound() {
+  try { audio ??= new AudioContext(); void audio.resume().catch(() => undefined); } catch { /* The visual alert still works. */ }
+}
+function chime() {
+  if (audio?.state !== 'running') return;
+  for (const [index, pitch] of [587.33, 739.99, 880].entries()) {
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    const begin = audio.currentTime + index * .16;
+    oscillator.type = 'sine'; oscillator.frequency.value = pitch;
+    gain.gain.setValueAtTime(.0001, begin);
+    gain.gain.exponentialRampToValueAtTime(.15, begin + .04);
+    gain.gain.exponentialRampToValueAtTime(.0001, begin + .52);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(begin); oscillator.stop(begin + .56);
+  }
+}
+
+export function usePomodoro(onSaved: (session: Session) => void) {
+  const [state, setState] = useState<State>(load);
+  const [now, setNow] = useState(Date.now);
+  const [pending, setPending] = useState(() => read<Session[]>(queueKey, []));
+  const [saveError, setSaveError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [alert, setAlert] = useState('');
+  const remember = useCallback((next: State) => { write(timerKey, next); setState(next); }, []);
+  const entry = pending[0];
+  useEffect(() => {
+    if (!entry) return;
+    const controller = new AbortController();
+    api<Session>('/sessions', 'POST', entry, controller.signal).then((saved) => {
+      if (controller.signal.aborted) return;
+      onSaved(saved); setSaveError(false);
+      setPending((items) => {const next = items.filter(({id}) => id !== entry.id); write(queueKey, next); return next;});
+    }).catch(() => {if (!controller.signal.aborted) setSaveError(true);});
+    return () => controller.abort();
+  }, [entry, onSaved, retry]);
+  useEffect(() => {
+    const wake = () => {setNow(Date.now()); if (navigator.onLine) setRetry((value) => value + 1);};
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    return () => {document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake);};
+  }, []);
+  useEffect(() => {
+    if (state.deadline === null) return;
+    const tick = () => setNow(Date.now());
+    const interval = window.setInterval(tick, 250);
+    return () => window.clearInterval(interval);
+  }, [state.deadline]);
+  useEffect(() => {
+    if (!state.deadline || state.deadline > now || !state.id) return;
+    const ended = new Date(state.deadline);
+    const session: Session = {id: state.id, kind: state.kind, minutes: state.minutes, date: dayKey(ended), endedAt: ended.toISOString(), label: ''};
+    setPending((items) => {
+      const next = items.some(({id}) => id === session.id) ? items : [...items, session];
+      write(queueKey, next); return next;
+    });
+    remember({...state, remaining: 0, deadline: null, id: null});
+    setAlert(state.kind === 'focus' ? 'انتهت جلسة التركيز. حان وقت الاستراحة.' : 'انتهت الاستراحة. يمكنك بدء جلسة جديدة.');
+    if (now - ended.getTime() < 20_000) chime();
+  }, [now, remember, state]);
+  const remaining = state.deadline === null ? state.remaining : Math.max(0, state.deadline - now);
+  return {
+    state, remaining, running: state.deadline !== null, alert, pendingCount: pending.length, saveError,
+    clearAlert: () => setAlert(''), retry: () => setRetry((value) => value + 1),
+    start(minutes: number) {
+      if (state.deadline !== null) return;
+      unlockSound(); setAlert('');
+      const active = state.id && state.remaining > 0 ? state : blank(state.kind, minutes);
+      const start = Date.now(); setNow(start);
+      const id = active.id ?? (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `session-${start}-${Math.random().toString(36).slice(2)}`);
+      remember({...active, id, deadline: start + active.remaining});
+    },
+    pause() {
+      if (state.deadline === null) return;
+      const left = state.deadline - Date.now();
+      if (left <= 0) {setNow(Date.now()); return;}
+      remember({...state, remaining: left, deadline: null});
+    },
+    reset(kind: SessionKind, minutes: number) { setAlert(''); remember(blank(kind, minutes)); },
+  };
+}
+export type Timer = ReturnType<typeof usePomodoro>;

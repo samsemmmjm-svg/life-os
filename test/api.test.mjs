@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, stat} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import test from 'node:test';
+import express from 'express';
+import initSqlJs from 'sql.js';
+import {createApiRouter} from '../server/api.mjs';
+import {openStore} from '../server/store.mjs';
+
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'life-os-api-'));
+  const path = join(dir, 'life.sqlite');
+  let store, server, base;
+
+  async function start() {
+    store = await openStore(path);
+    const app = express();
+    app.use('/api', express.json({limit: '128kb'}), createApiRouter(store));
+    // Body parsing happens before the router, as it does in server/index.mjs.
+    app.use((error, _req, res, next) => {
+      if (error.type === 'entity.too.large') return res.status(413).json({error: 'البيانات أكبر من الحد المسموح.'});
+      if (error.type === 'entity.parse.failed') return res.status(400).json({error: 'البيانات المرسلة غير صالحة.'});
+      next(error);
+    });
+    server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    base = `http://127.0.0.1:${server.address().port}/api`;
+  }
+
+  async function stop() {
+    try {
+      if (server?.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    } finally {
+      server = undefined;
+      store?.close();
+      store = undefined;
+    }
+  }
+  t.after(async () => {
+    try { await stop(); } finally { await rm(dir, {recursive: true, force: true}); }
+  });
+  await start();
+
+  async function request(endpoint, {method = 'GET', status = 200, body, raw} = {}) {
+    const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body));
+    const response = await fetch(base + endpoint, {
+      method,
+      ...(payload === undefined ? {} : {headers: {'Content-Type': 'application/json'}, body: payload}),
+      signal: AbortSignal.timeout(5000),
+    });
+    const result = await response.text();
+    assert.equal(response.status, status, `${method} ${endpoint}: ${result}`);
+    if (status === 204) {
+      assert.equal(result, '');
+      return;
+    }
+    assert.match(response.headers.get('Content-Type'), /^application\/json\b/u);
+    if (status < 400) assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    return JSON.parse(result);
+  }
+
+  return {
+    dir, path, request,
+    async restart() { await stop(); await start(); },
+    get: (endpoint, status = 200) => request(endpoint, {status}),
+    post: (endpoint, body, status = 201) => request(endpoint, {method: 'POST', status, body}),
+    patch: (endpoint, body, status = 200) => request(endpoint, {method: 'PATCH', status, body}),
+    put: (endpoint, body, status = 200) => request(endpoint, {method: 'PUT', status, body}),
+    remove: (endpoint, status = 204) => request(endpoint, {method: 'DELETE', status}),
+  };
+}
+
+function assertArabicError(result) {
+  assert.deepEqual(Object.keys(result), ['error']);
+  assert.equal(typeof result.error, 'string');
+  assert.match(result.error, /\p{Script=Arabic}/u);
+}
+
+function assertTimestamp(value) {
+  assert.equal(new Date(value).toISOString(), value);
+}
+
+const bootstrap = '/bootstrap?date=2024-03-01';
+
+test('bootstrap starts empty and tasks preserve or clear completion days on status transitions', async (t) => {
+  const {get, post, patch, remove} = await fixture(t);
+  assert.deepEqual(await get(bootstrap), {
+    tasks: [], notes: [], habits: [], sessions: [], timerSettings: {focusMinutes: 25, breakMinutes: 5},
+  });
+
+  const task = await post('/tasks', {title: "اقرأ 'كتابًا'", dueDate: '2024-02-29'});
+  assert.ok(Number.isSafeInteger(task.id) && task.id > 0);
+  assertTimestamp(task.createdAt);
+  assert.deepEqual(task, {
+    id: task.id, title: "اقرأ 'كتابًا'", details: '', status: 'today', priority: 'medium',
+    dueDate: '2024-02-29', completedDate: null, createdAt: task.createdAt, updatedAt: task.createdAt,
+  });
+  const endpoint = `/tasks/${task.id}`;
+  const done = await patch(endpoint, {status: 'done', date: '2024-03-01', priority: 'high'});
+  assert.equal(done.completedDate, '2024-03-01');
+  assert.equal(done.priority, 'high');
+  assert.equal(done.createdAt, task.createdAt);
+  assertTimestamp(done.updatedAt);
+
+  const edited = await patch(endpoint, {details: 'صفحتان', dueDate: null, date: '2024-03-02'});
+  assert.equal(edited.completedDate, done.completedDate);
+  assert.equal(edited.dueDate, null);
+  assert.equal(edited.details, 'صفحتان');
+  const reopened = await patch(endpoint, {status: 'upcoming', date: '2024-03-02'});
+  assert.equal(reopened.completedDate, null);
+  const completedAgain = await patch(endpoint, {status: 'done', date: '2024-03-03'});
+  assert.equal(completedAgain.completedDate, '2024-03-03');
+  assert.deepEqual(await get('/tasks'), [completedAgain]);
+  assert.deepEqual((await get(bootstrap)).tasks, [completedAgain]);
+
+  await remove(endpoint);
+  assertArabicError(await patch(endpoint, {title: 'غير موجود'}, 404));
+  assertArabicError(await remove(endpoint, 404));
+  assert.deepEqual(await get('/tasks'), []);
+});
+
+test('omitted task and habit dates use the server local day', async (t) => {
+  const {get, post} = await fixture(t);
+  const dayKey = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const before = dayKey(new Date());
+  const task = await post('/tasks', {title: 'مهمة مكتملة', status: 'done'});
+  const habit = await post('/habits', {name: 'عادة جديدة'});
+  const [listed] = await get('/habits');
+  const possibleDays = [before, dayKey(new Date())]; // The test may cross local midnight.
+  for (const date of [task.completedDate, habit.days.at(-1).date, listed.days.at(-1).date]) {
+    assert.ok(possibleDays.includes(date), `Unexpected local date: ${date}`);
+  }
+});
+
+test('notes support quick capture, literal search across text and tags, edits, and deletion', async (t) => {
+  const {get, post, patch, remove} = await fixture(t);
+  const body = ' فكرة اليوم\nمحتوى آخر\n';
+  const note = await post('/notes', {body, tags: [' مراجعة ', 'مراجعة', '100%', 'وسم "اقتباس"']});
+  assert.equal(note.title, 'فكرة اليوم');
+  assert.equal(note.body, body);
+  assertTimestamp(note.createdAt);
+  assert.deepEqual(note.tags, ['مراجعة', '100%', 'وسم "اقتباس"']);
+  const second = await post('/notes', {title: 'عنوان فقط'});
+  assert.equal(second.body, '');
+  assert.deepEqual(second.tags, []);
+
+  for (const search of ['فكرة', 'محتوى آخر', 'مراجعة', '%', '"اقتباس"']) {
+    assert.deepEqual(await get(`/notes?q=${encodeURIComponent(search)}`), [note]);
+  }
+  assert.deepEqual(await get('/notes?q=لايوجد'), []);
+  const endpoint = `/notes/${note.id}`;
+  const edited = await patch(endpoint, {title: 'الفكرة المعدلة', tags: []});
+  assert.equal(edited.title, 'الفكرة المعدلة');
+  assert.equal(edited.body, body);
+  assert.deepEqual(await get('/notes?q=مراجعة'), []);
+  await remove(endpoint);
+  assert.deepEqual(await get('/notes'), [second]);
+  assertArabicError(await remove(endpoint, 404));
+});
+
+test('habit check-ins are idempotent, calculate streaks past the display window, and cascade on deletion', async (t) => {
+  const {get, post, patch, put, remove, path} = await fixture(t);
+  const asOf = '2024-03-01';
+  const habit = await post(`/habits?date=${asOf}`, {name: 'قراءة'});
+  assertTimestamp(habit.createdAt);
+  assert.equal(habit.doneToday, false);
+  assert.equal(habit.streak, 0);
+  assert.deepEqual(habit.days, ['2024-02-24', '2024-02-25', '2024-02-26', '2024-02-27', '2024-02-28', '2024-02-29', asOf]
+    .map((date) => ({date, done: false})));
+
+  const checkin = (date, done, status = 200, view = asOf) => put(`/habits/${habit.id}/completions/${date}?date=${view}`, {done}, status);
+  let updated;
+  for (let n = 22; n <= 29; n++) updated = await checkin(`2024-02-${n}`, true);
+  assert.equal(updated.doneToday, false);
+  assert.equal(updated.streak, 8);
+  assert.deepEqual(await checkin('2024-02-29', true), updated);
+
+  const checked = await checkin(asOf, true);
+  assert.equal(checked.doneToday, true);
+  assert.equal(checked.streak, 9);
+  assert.ok(checked.days.every(({done}) => done));
+  const shortened = await checkin('2024-02-28', false);
+  assert.equal(shortened.streak, 2);
+  assert.deepEqual(await checkin('2024-02-28', false), shortened);
+  assert.deepEqual(await get(`/habits?date=${asOf}`), [shortened]);
+  const [earlier] = await get('/habits?date=2024-02-28');
+  assert.equal(earlier.doneToday, false);
+  assert.equal(earlier.streak, 6);
+  assertArabicError(await checkin('2024-03-02', true, 400));
+  assertArabicError(await checkin('9999-12-31', true, 400, '9999-12-31'));
+
+  const amended = await patch(`/habits/${habit.id}?date=${asOf}`, {description: 'قبل النوم'});
+  assert.equal(amended.description, 'قبل النوم');
+  assert.equal(amended.streak, 2);
+  await remove(`/habits/${habit.id}`);
+  assertArabicError(await checkin(asOf, true, 404));
+  assert.deepEqual(await get(`/habits?date=${asOf}`), []);
+
+  const {Database} = await initSqlJs();
+  const db = new Database(await readFile(path));
+  try {
+    assert.deepEqual(db.exec('SELECT count(*) FROM habit_completions')[0].values, [[0]]);
+  } finally {
+    db.close();
+  }
+});
+
+test('SQLite restart preserves all collections, settings, and the first session for a token', async (t) => {
+  const {get, post, patch, put, remove, restart, path} = await fixture(t);
+  const task = await post('/tasks', {title: 'مهمة محفوظة', status: 'done', date: '2024-02-29'});
+  const note = await post('/notes', {title: 'ملاحظة محفوظة', tags: ['خاص']});
+  const habit = await post('/habits?date=2024-03-01', {name: 'المشي'});
+  const checked = await put(`/habits/${habit.id}/completions/2024-03-01?date=2024-03-01`, {done: true});
+  assert.deepEqual(await get('/timer-settings'), {focusMinutes: 25, breakMinutes: 5});
+  assert.deepEqual(await patch('/timer-settings', {focusMinutes: 180}), {focusMinutes: 180, breakMinutes: 5});
+  const settings = await patch('/timer-settings', {breakMinutes: 60});
+  assert.deepEqual(settings, {focusMinutes: 180, breakMinutes: 60});
+
+  const input = {id: 'timer:token-1', kind: 'focus', minutes: 25, date: '2024-03-01', endedAt: '2024-03-01T01:00:00+03:00'};
+  const session = await post('/sessions', input);
+  assert.deepEqual(session, {...input, endedAt: '2024-02-29T22:00:00.000Z', label: ''});
+  assert.deepEqual(await post('/sessions', {...input, minutes: 30, label: 'محاولة ثانية'}, 200), session);
+  const saved = await patch(`/sessions/${encodeURIComponent(input.id)}`, {label: 'جلسة عميقة'});
+  const extra = await post('/sessions', {...input, id: 'timer-2', kind: 'break', minutes: 5});
+  await remove(`/sessions/${extra.id}`);
+  assertArabicError(await remove(`/sessions/${extra.id}`, 404));
+  const expected = {tasks: [task], notes: [note], habits: [checked], sessions: [saved], timerSettings: settings};
+  assert.deepEqual(await get(bootstrap), expected);
+  assert.equal((await readFile(path)).subarray(0, 16).toString(), 'SQLite format 3\0');
+  assert.equal((await stat(path)).mode & 0o077, 0);
+
+  await restart();
+  assert.deepEqual(await get(bootstrap), expected);
+  assert.deepEqual(await post('/sessions', input, 200), saved);
+  assert.deepEqual(await get('/sessions'), [saved]);
+});
+
+test('invalid requests and unknown routes return only an Arabic JSON error', async (t) => {
+  const {get, post, patch, put, remove, request} = await fixture(t);
+  const errors = await Promise.all([
+    get('/bootstrap?date=2025-02-29', 400),
+    get('/habits?date=2024-03-01&date=2024-03-02', 400),
+    get('/notes?q=a&q=b', 400),
+    post('/tasks', {title: '   '}, 400),
+    post('/tasks', {title: 'مهمة', status: 'unknown'}, 400),
+    post('/tasks', {title: 'مهمة', dueDate: '2024-4-1'}, 400),
+    post('/tasks', {title: 'مهمة', date: '2024-04-31'}, 400),
+    post('/tasks', [], 400),
+    remove('/tasks/12.3', 400),
+    post('/notes', {title: '', body: ' '}, 400),
+    post('/notes', {title: 'نص', tags: 'bad'}, 400),
+    post('/notes', {body: 'x'.repeat(12001)}, 400),
+    post('/habits?date=2024-02-30', {name: 'عادة'}, 400),
+    put('/habits/1/completions/2024-02-29?date=2024-03-01', {done: 'true'}, 400),
+    post('/sessions', {id: 'token', date: '2024-03-01', kind: 'focus', minutes: 25, endedAt: '2024-02-30T00:00:00Z'}, 400),
+    patch('/timer-settings', {focusMinutes: '25'}, 400),
+    patch('/timer-settings', {focusMinutes: 0}, 400),
+    patch('/timer-settings', {breakMinutes: 61}, 400),
+    remove('/sessions/%ZZ', 400),
+    get('/unknown', 404),
+    request('/tasks', {method: 'POST', status: 400, raw: '{"title":'}),
+    post('/notes', {body: 'x'.repeat(131072)}, 413),
+  ]);
+  for (const error of errors) assertArabicError(error);
+  assert.deepEqual(await get(bootstrap), {
+    tasks: [], notes: [], habits: [], sessions: [], timerSettings: {focusMinutes: 25, breakMinutes: 5},
+  });
+});
+
+test('failed snapshot writes restore the last persisted state instead of exposing an unsaved mutation', async (t) => {
+  const {dir, path, get, post, patch, restart} = await fixture(t);
+  const task = await post('/tasks', {title: 'آخر حالة محفوظة'});
+  const bytes = await readFile(path);
+  const backup = `${path}.bak`;
+  await rename(path, backup);
+  await mkdir(path); // Force the snapshot rename to fail even under root.
+  try {
+    assertArabicError(await patch(`/tasks/${task.id}`, {title: 'تغيير لم يُحفظ'}, 500));
+    assert.deepEqual(await get('/tasks'), [task]);
+    assert.deepEqual(await readFile(backup), bytes);
+    assert.deepEqual((await readdir(dir)).sort(), ['life.sqlite', 'life.sqlite.bak']);
+  } finally {
+    await rmdir(path);
+    await rename(backup, path);
+  }
+  assert.deepEqual(await readFile(path), bytes);
+  const saved = await patch(`/tasks/${task.id}`, {title: 'أصبح الحفظ ممكنًا'});
+  await restart();
+  assert.deepEqual(await get('/tasks'), [saved]);
+});

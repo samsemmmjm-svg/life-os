@@ -1,0 +1,14 @@
+import '@fontsource-variable/cairo';
+import './styles.css';
+import {createRoot} from 'react-dom/client';
+import App from './App';
+
+const root = document.getElementById('root');
+if (!root) throw new Error('Missing app root');
+createRoot(root).render(<App/>);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', {updateViaCache: 'none'}).catch((error) => console.warn('Service worker:', error));
+  });
+}

@@ -1,0 +1,73 @@
+import {useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {Check, LoaderCircle, X, type LucideIcon} from 'lucide-react';
+
+export function Empty({icon: Icon, title, text, action}: {icon: LucideIcon; title: string; text: string; action?: ReactNode}) {
+  return <div className="empty panel"><span className="empty-icon"><Icon size={24} strokeWidth={1.7}/></span><h3>{title}</h3><p>{text}</p>{action}</div>;
+}
+
+export function SectionTitle({title, action}: {title: string; action?: ReactNode}) {
+  return <div className="section-title flex items-center justify-between gap-3"><h2>{title}</h2>{action}</div>;
+}
+
+export function Modal({title, onClose, children, tone}: {title: string; onClose: () => void; children: ReactNode; tone?: 'danger'}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, []);
+  return <dialog ref={dialog} className={`modal ${tone === 'danger' ? 'danger-modal' : ''}`} aria-labelledby={id} onCancel={(event) => {event.preventDefault(); onClose();}} onClick={(event) => {if (event.target === event.currentTarget) onClose();}}>
+    <div className="modal-inner">
+      <header className="modal-header flex items-center justify-between gap-4"><h2 id={id}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="إغلاق"><X size={19}/></button></header>
+      {children}
+    </div>
+  </dialog>;
+}
+
+export function useSubmit(onDone?: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const running = useRef(false);
+  const run = async (action: () => Promise<unknown>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true); setError('');
+    try { await action(); onDone?.(); }
+    catch (error) { setError(error instanceof Error ? error.message : 'تعذّر حفظ التغيير.'); }
+    finally { running.current = false; setBusy(false); }
+  };
+  return {busy, error, run};
+}
+
+export function SubmitButton({busy, children, danger, disabled}: {busy: boolean; children: ReactNode; danger?: boolean; disabled?: boolean}) {
+  return <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`} disabled={busy || disabled}>{busy && <LoaderCircle size={17} className="spin" aria-hidden="true"/>}{children}</button>;
+}
+
+export function FormError({error}: {error: string}) { return error ? <p className="form-error" role="alert">{error}</p> : null; }
+
+export function ConfirmDelete({name, onClose, onDelete}: {name: string; onClose: () => void; onDelete: () => Promise<unknown>}) {
+  const submit = useSubmit(onClose);
+  return <Modal title="حذف العنصر؟" tone="danger" onClose={() => {if (!submit.busy) onClose();}}>
+    <form onSubmit={(event) => {event.preventDefault(); void submit.run(onDelete);}} className="form-stack">
+      <p className="muted break-words">سيُحذف «{name}» نهائيًا.</p>
+      <FormError error={submit.error}/>
+      <div className="form-actions"><SubmitButton busy={submit.busy} danger>حذف</SubmitButton><button type="button" className="button secondary" disabled={submit.busy} onClick={onClose}>إلغاء</button></div>
+    </form>
+  </Modal>;
+}
+
+export function Label({id, text, hint, children}: {id: string; text: string; hint?: string; children: ReactNode}) {
+  return <div className="field"><label htmlFor={id}>{text}</label>{children}{hint && <small className="muted">{hint}</small>}</div>;
+}
+
+export function CheckButton({done, busy, onClick, label}: {done: boolean; busy?: boolean; onClick: () => void; label: string}) {
+  return <button type="button" aria-pressed={done} aria-label={label} disabled={busy} className={`check-button ${done ? 'checked' : ''}`} onClick={onClick}>
+    {busy ? <LoaderCircle size={17} className="spin"/> : done ? <Check size={17} strokeWidth={2.6}/> : <span/>}
+  </button>;
+}
+
+export const form = (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  return new FormData(event.currentTarget);
+};
