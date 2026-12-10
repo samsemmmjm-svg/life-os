@@ -78,6 +78,8 @@ export const messages = {
 
     'boot.cloudPasscode': 'CLOUD_DEPLOY=1 يتطلب ضبط LIFE_OS_PASSCODE برمز خاص؛ الرمز الافتراضي 1234 مرفوض.',
     'boot.cloudPasscodeLength': 'CLOUD_DEPLOY=1 يتطلب رمز دخول من {min} أحرف على الأقل.',
+    'boot.lanHint': 'للفتح من جهاز آخر في الشبكة: LIFE_OS_ALLOWED_HOST={ip} ثم أعد التشغيل (العنوان المحلي: {ip}).',
+    'boot.noLan': 'لم أجد عنوانًا محليًا. اضبط LIFE_OS_ALLOWED_HOST بعنوان الجهاز لتفتحه من غيره.',
     'boot.networkExposed': 'تنبيه: يستمع الخادم على كل واجهات الشبكة مع حماية رمز الدخول للـ API.',
     'boot.ready': 'مسار: {url}',
     'boot.database': 'SQLite: {file}',
@@ -161,6 +163,8 @@ export const messages = {
 
     'boot.cloudPasscode': 'CLOUD_DEPLOY=1 requires LIFE_OS_PASSCODE with a private code; the default 1234 is refused.',
     'boot.cloudPasscodeLength': 'CLOUD_DEPLOY=1 requires a passcode of at least {min} characters.',
+    'boot.lanHint': 'To open it from another device: LIFE_OS_ALLOWED_HOST={ip}, then restart (local address: {ip}).',
+    'boot.noLan': 'No local address found. Set LIFE_OS_ALLOWED_HOST to this machine\'s address to open it elsewhere.',
     'boot.networkExposed': 'Warning: the server listens on all network interfaces, with passcode protection on the API.',
     'boot.ready': 'Masar: {url}',
     'boot.database': 'SQLite: {file}',
@@ -244,6 +248,8 @@ export const messages = {
 
     'boot.cloudPasscode': 'CLOUD_DEPLOY=1 exige LIFE_OS_PASSCODE avec un code privé ; la valeur par défaut 1234 est refusée.',
     'boot.cloudPasscodeLength': 'CLOUD_DEPLOY=1 exige un code d’accès d’au moins {min} caractères.',
+    'boot.lanHint': 'Pour l’ouvrir depuis un autre appareil : LIFE_OS_ALLOWED_HOST={ip}, puis redémarrer (adresse locale : {ip}).',
+    'boot.noLan': 'Aucune adresse locale trouvée. Définissez LIFE_OS_ALLOWED_HOST avec l’adresse de cette machine.',
     'boot.networkExposed': 'Attention : le serveur écoute sur toutes les interfaces réseau, avec protection par code d’accès sur l’API.',
     'boot.ready': 'Masar : {url}',
     'boot.database': 'SQLite : {file}',

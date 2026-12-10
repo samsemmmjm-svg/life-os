@@ -1,4 +1,5 @@
 import {existsSync} from 'node:fs';
+import {networkInterfaces} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import express from 'express';
@@ -79,7 +80,15 @@ backupTimer.unref();
 const server = app.listen(port, host, () => {
   console.log(log('boot.ready', {url: `http://${host === '::1' ? '[::1]' : '127.0.0.1'}:${port}/`}));
   console.log(log('boot.database', {file}));
-  if (host === '0.0.0.0') console.warn(log('boot.networkExposed'));
+  if (host === '0.0.0.0') {
+    console.warn(log('boot.networkExposed'));
+    // Saying the address out loud beats a bare 403 when someone opens it from a phone.
+    if (!process.env.LIFE_OS_ALLOWED_HOST) {
+      const local = Object.values(networkInterfaces()).flat()
+        .find((entry) => entry && entry.family === 'IPv4' && !entry.internal)?.address;
+      console.warn(local ? log('boot.lanHint', {ip: local}) : log('boot.noLan'));
+    }
+  }
 });
 server.on('error', (error) => {
   console.error(error.message);

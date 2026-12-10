@@ -430,6 +430,9 @@ export async function openStore(filePath) {
       }
       const version = inspectBackup(bytes);
       const previous = lastGood ?? db.export();
+      // The lock belongs to this device, not to the backup: restoring a file made
+      // before the passcode existed must not silently reopen the app with 1234.
+      const deviceSettings = query('SELECT key, value FROM settings');
       mkdirSync(backupDir, {recursive: true, mode: 0o700});
       const safetyCopy = `pre-restore-${stampKey()}.sqlite`;
       writeSnapshot(join(backupDir, safetyCopy), previous);
@@ -439,6 +442,11 @@ export async function openStore(filePath) {
         lastGood = bytes;
         db = openDatabase();
         prepareSchema();
+        for (const {key, value} of deviceSettings) {
+          db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+        }
+        lastGood = db.export();
+        writeSnapshot(path, lastGood);
       } catch (error) {
         try { writeSnapshot(path, previous); } catch { /* Keep the in-memory copy anyway. */ }
         lastGood = previous;
