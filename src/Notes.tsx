@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {memo, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Bookmark, Hash, Link2, LayoutGrid, NotebookPen, Pencil, Plus, Rows3, Search, Trash2, X} from 'lucide-react';
 import {type Note, type NoteInput, type Task} from './api';
 import {savedText} from './feedback';
@@ -62,7 +62,7 @@ export function QuickCapture({save}: {save: NoteMutation['save']}) {
   </form>;
 }
 
-export function Notes({notes, mutation, tasks = [], seed}: {notes: Note[]; mutation: NoteMutation; tasks?: Task[]; seed?: {text: string; at: number}}) {
+function NotesView({notes, mutation, tasks = [], seed}: {notes: Note[]; mutation: NoteMutation; tasks?: Task[]; seed?: {text: string; at: number}}) {
   const {t, locale} = useT();
   const [query, setQuery] = useState(seed?.text ?? '');
   const [tag, setTag] = useState('');
@@ -146,3 +146,6 @@ export function Notes({notes, mutation, tasks = [], seed}: {notes: Note[]; mutat
     {deleting && <ConfirmDelete name={deleting.title || t('notes.deleteName')} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
   </div>;
 }
+
+/** Pages are memoized: their props are stable, so a clock tick elsewhere skips them. */
+export const Notes = memo(NotesView);

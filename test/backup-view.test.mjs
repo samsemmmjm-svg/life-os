@@ -6,12 +6,20 @@ import test from 'node:test';
 // these assertions instead of failing the suite.
 const skip = process.features.typescript ? false : 'Node without TypeScript type stripping';
 
+// English and French live in their own chunks now; load them before asserting
+// their wording (the app does the same through ensureLocale).
+const loadLocales = async () => {
+  const {ensureLocale} = await import('../src/i18n/index.ts');
+  for (const locale of ['en', 'fr']) await ensureLocale(locale);
+};
+
 const counts = {tasks: 3, notes: 2, habits: 1, sessions: 5};
 const daily = {name: 'life-2026-12-10.sqlite', kind: 'daily', date: '2026-12-10', size: 65_536, createdAt: '2026-12-10T02:22:44.544Z', counts};
 const safety = {name: 'pre-restore-2026-12-10T02-22-46-086Z.sqlite', kind: 'pre-restore', date: '2026-12-10', size: 900, createdAt: '2026-12-10T02:22:46.086Z', counts: null};
 
 test('backup view labels and sizes', {skip}, async () => {
   const {backupTitle, formatSize, backupMoment} = await import('../src/backupView.ts');
+  await loadLocales();
   assert.equal(backupTitle(daily, 'ar'), 'نسخة يوم 2026-12-10');
   assert.equal(backupTitle(safety, 'ar'), 'نسخة أمان قبل استعادة');
   assert.equal(backupTitle(daily, 'en'), 'Daily backup 2026-12-10');
@@ -36,6 +44,7 @@ test('backup view labels and sizes', {skip}, async () => {
 
 test('backup view retention and restore summaries mention the real limits', {skip}, async () => {
   const {retentionText, countsText, restoreSummary} = await import('../src/backupView.ts');
+  await loadLocales();
   const retention = retentionText(7, 2, 'ar');
   assert.match(retention, /٧|7/u);
   assert.match(retention, /٢|2/u);

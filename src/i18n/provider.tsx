@@ -2,6 +2,7 @@ import {createContext, useCallback, useContext, useEffect, useLayoutEffect, useM
 import {
   applyDocumentLocale,
   dirOf,
+  ensureLocale,
   getLocale,
   setLocale as applyLocale,
   translate,
@@ -36,7 +37,10 @@ export function I18nProvider({children}: {children: ReactNode}) {
     document.querySelector('meta[name="description"]')?.setAttribute('content', translate(locale, 'app.description'));
   }, [locale]);
 
-  const change = useCallback((next: Locale) => {
+  // The dictionary arrives before the switch, so the UI never shows one language
+  // in another language's layout. A failed fetch keeps the current language.
+  const change = useCallback(async (next: Locale) => {
+    if (!(await ensureLocale(next))) return;
     applyLocale(next);
     setLocaleState(next);
   }, []);

@@ -10,9 +10,10 @@ const placeholder = /\{(\w+)\}/gu;
 const placeholders = (value) => [...new Set([...value.matchAll(placeholder)].map((match) => match[1]))].sort();
 
 test('every key exists in the three languages with the same placeholders', {skip}, async () => {
-  const {dictionaries, locales, localeKeys} = await import('../src/i18n/index.ts');
+  const {dictionaries, ensureLocale, locales, localeKeys} = await import('../src/i18n/index.ts');
   const source = (await import('../src/i18n/ar.ts')).ar;
   const keys = Object.keys(source).sort();
+  for (const locale of locales) await ensureLocale(locale);
 
   assert.deepEqual(localeKeys.slice().sort(), keys, 'localeKeys must mirror the Arabic dictionary');
   assert.equal(new Set(keys).size, keys.length, 'duplicate key in ar.ts');
@@ -30,7 +31,8 @@ test('every key exists in the three languages with the same placeholders', {skip
 });
 
 test('English and French never fall back to Arabic text', {skip}, async () => {
-  const {dictionaries} = await import('../src/i18n/index.ts');
+  const {dictionaries, ensureLocale} = await import('../src/i18n/index.ts');
+  for (const locale of ['en', 'fr']) await ensureLocale(locale);
   for (const locale of ['en', 'fr']) {
     for (const [key, value] of Object.entries(dictionaries[locale])) {
       assert.doesNotMatch(value, arabic, `${locale}:${key} still contains Arabic`);
@@ -42,7 +44,9 @@ test('English and French never fall back to Arabic text', {skip}, async () => {
 });
 
 test('translation fills placeholders and keeps unknown tokens', {skip}, async () => {
-  const {dictionaries, fill, translate} = await import('../src/i18n/index.ts');
+  const {dictionaries, ensureLocale, fill, translate} = await import('../src/i18n/index.ts');
+  await ensureLocale('en');
+  await ensureLocale('fr');
 
   assert.equal(translate('en', 'saved.task.created'), 'Task added.');
   assert.equal(translate('fr', 'saved.settings.updated'), 'Réglages enregistrés.');
@@ -55,7 +59,7 @@ test('translation fills placeholders and keeps unknown tokens', {skip}, async ()
 });
 
 test('locale helpers cover direction, validation and the current locale', {skip}, async () => {
-  const {dirOf, isLocale, getLocale, localeNames, locales, setLocale, storedLocale, t} = await import('../src/i18n/index.ts');
+  const {dirOf, ensureLocale, isLocale, getLocale, localeNames, locales, setLocale, storedLocale, t} = await import('../src/i18n/index.ts');
 
   assert.deepEqual(locales, ['ar', 'en', 'fr']);
   assert.equal(dirOf('ar'), 'rtl');
@@ -71,6 +75,7 @@ test('locale helpers cover direction, validation and the current locale', {skip}
   assert.equal(getLocale(), 'ar');
   assert.equal(t('nav.focus'), 'التركيز');
 
+  await ensureLocale('fr');
   setLocale('fr');
   assert.equal(getLocale(), 'fr');
   assert.equal(t('nav.focus'), 'Concentration');

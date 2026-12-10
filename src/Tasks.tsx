@@ -1,9 +1,10 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {memo, useEffect, useMemo, useRef, useState} from 'react';
 import {Bookmark, CalendarDays, ClipboardList, NotebookPen, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
 import {priorities, statuses, type Priority, type Status, type Task, type TaskInput} from './api';
 import {savedText, taskToggleText} from './feedback';
 import {useT} from './i18n/provider';
 import {filterTasks, hasActiveFilters, quickFilterKeys, quickFilters, type QuickFilter} from './taskFilter';
+import {pressGuard} from './pressGuard';
 import {readPins, sortPinned, togglePin as flipPin, writePins, taskPinKey} from './pins';
 import {readLinks, notesForTask} from './links';
 import {numeral, shortDay} from './time';
@@ -21,17 +22,23 @@ export function TaskRow({task, onEdit, onDelete, onToggle, pinned, onPin, noteCo
   const priority = priorities(locale)[task.priority];
   const pending = task.id < 0;
   const [closing, setClosing] = useState(false);
-  useEffect(() => {if (submit.error) setClosing(false);}, [submit.error]);
+  // A tap holds this until its request settles: two taps can never send two
+  // updates, and the button is free again the moment the answer arrives.
+  const press = useRef(pressGuard());
+  useEffect(() => {if (submit.error) setClosing(false); press.current.release();}, [submit.error]);
   const pinLabel = t(pinned ? 'tasks.unpinAria' : 'tasks.pinAria', {title: task.title});
   const toggle = () => {
-    if (task.status === 'done' || pending) {void submit.run(onToggle, taskToggleText(task.status !== 'done', locale)); return;}
-    // Let the row finish its exit before the tab change removes it.
+    if (!press.current.hold()) return;
+    const release = () => press.current.release();
+    if (task.status === 'done' || pending) {void submit.run(onToggle, taskToggleText(task.status !== 'done', locale)).finally(release); return;}
+    // Let the row finish its exit before the tab change removes it. The guard
+    // stays held across that gap, so a double tap cannot slip a second request in.
     setClosing(true);
-    window.setTimeout(() => {void submit.run(onToggle, taskToggleText(true, locale));}, 190);
+    window.setTimeout(() => {void submit.run(onToggle, taskToggleText(true, locale)).finally(release);}, 190);
   };
   return <li className={`task-row panel${pending ? ' is-pending' : ''}${closing ? ' is-closing' : ''}`} data-task-id={task.id}>
     <div className="task-main flex items-start gap-3">
-      <CheckButton done={task.status === 'done'} busy={submit.busy} disabled={pending} label={t(task.status === 'done' ? 'tasks.reopen' : 'tasks.complete', {title: task.title})} onClick={toggle}/>
+      <CheckButton done={task.status === 'done'} busy={submit.busy} disabled={pending || closing} label={t(task.status === 'done' ? 'tasks.reopen' : 'tasks.complete', {title: task.title})} onClick={toggle}/>
       <div className="min-w-0 grow">
         <h3 dir="auto" className={task.status === 'done' ? 'completed-title' : ''}>{task.title}{pinned && <span className="pin-badge">{t('tasks.pinnedLabel')}</span>}{pending && <span className="pending-badge">{t('offline.pendingBadge')}</span>}</h3>
         {task.details && <p className="item-description" dir="auto">{task.details}</p>}
@@ -78,7 +85,7 @@ export function TaskEditor({task, initialStatus, initialTitle, onClose, save}: {
   </Modal>;
 }
 
-export function Tasks({tasks, date, mutation, seed}: {tasks: Task[]; date: string; mutation: Mutation; seed?: {text: string; at: number}}) {
+function TasksView({tasks, date, mutation, seed}: {tasks: Task[]; date: string; mutation: Mutation; seed?: {text: string; at: number}}) {
   const {t, locale} = useT();
   const [pins, setPins] = useState<number[]>(() => readPins(undefined, taskPinKey));
   const linkCounts = useMemo(() => {
@@ -129,3 +136,6 @@ export function Tasks({tasks, date, mutation, seed}: {tasks: Task[]; date: strin
     {deleting && <ConfirmDelete name={deleting.title} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
   </div>;
 }
+
+/** Pages are memoized: their props are stable, so a clock tick elsewhere skips them. */
+export const Tasks = memo(TasksView);

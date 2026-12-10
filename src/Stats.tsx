@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {memo, useMemo, useState} from 'react';
 import {Clock, Download, Flame, Printer, Target, TrendingDown, TrendingUp} from 'lucide-react';
 import {type Data} from './api';
 import {useT} from './i18n/provider';
@@ -27,7 +27,7 @@ function DeltaBadge({value}: {value: Delta}) {
 }
 
 /** C1–C8: goals, week-over-week, best slot, heatmap, note insights and a printable report. */
-export function Stats({date, data}: {date: string; data: Data}) {
+function StatsView({date, data}: {date: string; data: Data}) {
   const {t, locale} = useT();
   const {notify} = useNotices();
   const [goals, setGoals] = useState<Goals>(readGoals);
@@ -178,3 +178,6 @@ export function Stats({date, data}: {date: string; data: Data}) {
     </section>
   </div>;
 }
+
+/** Pages are memoized: their props are stable, so a clock tick elsewhere skips them. */
+export const Stats = memo(StatsView);

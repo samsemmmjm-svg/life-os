@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type CSSProperties} from 'react';
+import {memo, useEffect, useMemo, useState, type CSSProperties} from 'react';
 import {ArrowLeft, CalendarDays, Check, ClipboardList, Download, MoonStar, NotebookPen, Plus, RefreshCw, Sprout, Target, Timer} from 'lucide-react';
 import {type Data, type Task} from './api';
 import {habitToggleText} from './feedback';
@@ -37,7 +37,7 @@ function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onTogg
   return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done, locale))} label={action}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
 }
 
-export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, onEvening, saveNote, lastExport, onExport, pending, onSync}: {
+function DashboardView({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, onEvening, saveNote, lastExport, onExport, pending, onSync}: {
   date: string;
   data: Data;
   toggle: (task: Task) => Promise<Task>;
@@ -134,3 +134,6 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
     </section>
   </div>;
 }
+
+/** Pages are memoized: their props are stable, so a clock tick elsewhere skips them. */
+export const Dashboard = memo(DashboardView);

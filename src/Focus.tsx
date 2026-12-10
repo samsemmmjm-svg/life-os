@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {memo, useState} from 'react';
 import {BellRing, Coffee, History, Link2, Pause, Pencil, Play, RotateCcw, Search, Settings2, Timer as TimerIcon, Trash2, TriangleAlert, X} from 'lucide-react';
 import {kindName, type Session, type SessionKind, type Task, type TimerSettings} from './api';
 import {savedText, taskToggleText} from './feedback';
@@ -44,7 +44,7 @@ function SessionEditor({session, save, onClose}: {session: Session; save: Mutati
   </Modal>;
 }
 
-export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer: Timer; date: string; tasks: Task[]; settings: TimerSettings; sessions: Session[]; mutation: Mutation}) {
+function FocusView({timer, date, tasks, settings, sessions, mutation}: {timer: Timer; date: string; tasks: Task[]; settings: TimerSettings; sessions: Session[]; mutation: Mutation}) {
   const {t, locale} = useT();
   const [config, setConfig] = useState(false);
   const [edit, setEdit] = useState<Session | null>(null);
@@ -125,3 +125,6 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
     {switchTo && <Modal title={t('focus.switchTitle')} onClose={() => setSwitchTo(null)}><div className="form-stack"><p className="muted">{t('focus.switchBody')}</p><div className="form-actions"><button className="button danger" type="button" onClick={() => {timer.reset(switchTo, durationFor(switchTo, settings)); setSwitchTo(null);}}>{t('focus.switchConfirm')}</button><button className="button secondary" type="button" onClick={() => setSwitchTo(null)}>{t('focus.switchKeep')}</button></div></div></Modal>}
   </div>;
 }
+
+/** Pages are memoized: their props are stable, so a clock tick elsewhere skips them. */
+export const Focus = memo(FocusView);
