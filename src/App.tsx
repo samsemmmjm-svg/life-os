@@ -2,6 +2,7 @@ import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type 
 import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, History, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Search, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, createBackup, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
 import {DataMenu} from './DataMenu';
+import {navShift} from './motion';
 import {PasscodeDialog} from './PasscodeDialog';
 import {Dashboard} from './Dashboard';
 import {TaskEditor, Tasks} from './Tasks';
@@ -31,6 +32,7 @@ import {readLastSync, writeLastSync} from './sync';
 import {readLastExport, writeLastExport} from './backupReminder';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus' | 'stats';
+const PAGE_ORDER: Page[] = ['home', 'tasks', 'notes', 'habits', 'focus', 'stats'];
 
 // H2: the report page and the backup browser are only fetched when opened.
 const Stats = lazy(() => import('./Stats').then((module) => ({default: module.Stats})));
@@ -182,6 +184,15 @@ export default function App() {
   const [showBackups, setShowBackups] = useState(false);
   const [showDataMenu, setShowDataMenu] = useState(false);
   const [showPasscode, setShowPasscode] = useState(false);
+  const lastPage = useRef<Page>(page);
+  // N4: the shift is fixed during the render that changes page, so later
+  // re-renders cannot restart the entrance animation.
+  const shiftRef = useRef<'start' | 'end' | 'none'>('none');
+  if (lastPage.current !== page) {
+    shiftRef.current = navShift(lastPage.current, page, PAGE_ORDER);
+    lastPage.current = page;
+  }
+  const enterShift = shiftRef.current;
   const [revision, setRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -813,7 +824,7 @@ export default function App() {
       {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{t(timer.alert)}</span><button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={timer.clearAlert}><X size={17}/></button></div>}
       {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <PageSkeleton label={t('header.loadingDay')}/> : <Empty icon={CircleAlert} title={t('header.offlineTitle')} text={issue || t('header.offlineText')} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>{t('common.retryShort')}</button>}/> : <>
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button></div>}
-        <div key={`${page}-${weekTick}`} className="page-enter">
+        <div key={`${page}-${weekTick}`} className={`page-enter${enterShift === 'none' ? '' : ` from-${enterShift}`}`}>
         {page === 'home' && <Dashboard
           date={date}
           data={visible}

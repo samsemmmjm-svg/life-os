@@ -96,7 +96,7 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
           {options.map((task) => <option key={task.id} value={task.id}>{task.status === 'done' ? t('focus.completedTitle', {title: task.title}) : task.title}</option>)}
         </select>
       </Label></div>
-      <div className="dial" style={{color: kind === 'focus' ? 'var(--accent)' : 'var(--amber)'}}>
+      <div className={`dial${timer.running ? ' is-running' : ''}`} style={{color: kind === 'focus' ? 'var(--accent)' : 'var(--amber)'}}>
         <svg viewBox="0 0 216 216" aria-hidden="true"><circle cx="108" cy="108" r="93" fill="none" stroke="var(--track)" strokeWidth="7"/><circle cx="108" cy="108" r="93" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - elapsed / 100)} transform="rotate(-90 108 108)" opacity={elapsed > 0 ? 1 : 0}/></svg>
         <div className="dial-copy"><span className={`timer-value${timer.running ? ' is-running' : ''}`} dir="ltr" role="timer" aria-label={t('focus.remaining', {clock})}>{clock}</span><span>{remaining === 0 ? t('focus.ended') : timer.running ? t('focus.running') : timer.state.id ? t('focus.paused') : t('focus.ready', {kind: kindLabel[kind]})}</span></div>
       </div>

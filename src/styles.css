@@ -256,7 +256,7 @@ svg { flex: none; }
 .backup-row h3 { font-size: .95rem; overflow-wrap: anywhere; }
 .backup-row .muted { font-size: .76rem; }
 .backup-row .button { flex: none; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.sr-only, .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .session-row { display: flex; align-items: center; gap: .57rem; padding: .58rem .68rem; }
 .session-row .muted { font-size: .8rem; }
 .notice { display: flex; gap: .48rem; align-items: center; padding: .62rem .75rem; border: 1px solid var(--amber-border); border-radius: .65rem; background: var(--amber-soft); color: var(--amber); font-size: .88rem; }
@@ -436,13 +436,57 @@ dialog[open]::backdrop { animation: backdrop-in 160ms ease-out; }
 .weekly-panel.is-saved { animation: saved-glow 900ms ease-out; }
 @keyframes day-done { 0% { box-shadow: inset 0 0 0 0 rgba(129, 229, 212, 0); } 40% { box-shadow: inset 0 0 0 2px rgba(129, 229, 212, .45); } 100% { box-shadow: inset 0 1px 0 var(--shine), 0 18px 34px -30px var(--shadow-tint); } }
 .today-overview.is-complete { animation: day-done 1.1s ease-out; }
+
+/* N1 — إدخال متتالٍ: البطاقات تدخل واحدة بعد الأخرى، مرة واحدة لكل صفحة */
+@keyframes card-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.page-enter > .content-stack > *:not(dialog):not(.today-overview) { animation: card-in 240ms cubic-bezier(.2, .7, .2, 1) both; }
+.page-enter > .content-stack > *:nth-child(1) { animation-delay: 0ms; }
+.page-enter > .content-stack > *:nth-child(2) { animation-delay: 45ms; }
+.page-enter > .content-stack > *:nth-child(3) { animation-delay: 90ms; }
+.page-enter > .content-stack > *:nth-child(4) { animation-delay: 135ms; }
+.page-enter > .content-stack > *:nth-child(5) { animation-delay: 180ms; }
+.page-enter > .content-stack > *:nth-child(n+6) { animation-delay: 225ms; }
+
+/* N4 — اتجاه الانتقال: للأمام ينزلق من اليسار، وللخلف من اليمين (RTL) */
+@keyframes page-in-start { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes page-in-end { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.page-enter.from-start { animation-name: page-in-start; }
+.page-enter.from-end { animation-name: page-in-end; }
+
+/* N3 — صدى اللمس: هالة لون التمييز تنتشر من زر الصح */
+.check-button, .day-button { position: relative; overflow: hidden; }
+.check-button::after, .day-button::after {
+  content: ''; position: absolute; inset: -35%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(129, 229, 212, .5) 0%, transparent 62%);
+  opacity: 0; transform: scale(.35);
+  transition: opacity 160ms ease-out, transform 220ms ease-out;
+}
+.check-button:active::after, .day-button:active::after { opacity: .85; transform: scale(1); transition-duration: 60ms, 90ms; }
+
+/* N5 — تنفّس الحلقة أثناء الجلسة فقط */
+@keyframes ring-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012); } }
+.dial.is-running svg { animation: ring-breathe 3.2s ease-in-out infinite; }
+
+/* N6 — مكافأة السلسلة: نبضة واحدة عند اليوم السابع */
+@keyframes streak-milestone {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(129, 229, 212, 0); }
+  22% { transform: scale(1.014); box-shadow: 0 0 0 3px rgba(129, 229, 212, .26); }
+  60% { transform: scale(1); box-shadow: 0 0 0 0 rgba(129, 229, 212, 0); }
+  100% { transform: scale(1); }
+}
+@keyframes milestone-number { 0% { transform: scale(1); } 35% { transform: scale(1.18); color: var(--accent); } 100% { transform: scale(1); } }
+.habit-card.is-milestone { animation: streak-milestone 1.3s ease-out; }
+.habit-card.is-milestone .streak strong { display: inline-block; animation: milestone-number 900ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .spin { animation: none; }
   .progress-track > div { transition: none; }
   .page-enter, dialog[open], dialog[open]::backdrop, .check-button.checked svg,
   .task-row.is-closing, .week-bars.is-animated .week-bar-track > i,
   .timer-value.is-running, .weekly-panel.is-saved, .overview-value strong,
-  .today-overview.is-complete, .skeleton-block span, .skeleton-actions span { animation: none; }
+  .today-overview.is-complete, .skeleton-block span, .skeleton-actions span,
+  .page-enter > .content-stack > *, .dial.is-running svg,
+  .habit-card.is-milestone, .habit-card.is-milestone .streak strong { animation: none; }
+  .check-button::after, .day-button::after { transition: none; }
   .button, .chip, .icon-button, .menu-button, .tag, .nav-inner a, .quick-actions .button, .text-button { transition: none; }
   .button:active:not(:disabled), .chip:active, .icon-button:active:not(:disabled), .menu-button:active:not(:disabled), .tag:active, .nav-inner a:active { transform: none; }
   .dial circle:last-of-type { transition: none; }

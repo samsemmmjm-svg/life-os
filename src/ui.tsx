@@ -4,6 +4,7 @@ import {Check, LoaderCircle, X, type LucideIcon} from 'lucide-react';
 import {errorText} from './feedback';
 import {useT} from './i18n/provider';
 import {useNotices} from './notices';
+import {prefersReducedMotion} from './motion';
 import {clearDraft, isEmptyDraft, readDraft, writeDraft, type DraftFields} from './drafts';
 
 export function Empty({icon: Icon, title, text, action, art}: {icon: LucideIcon; title: string; text: string; action?: ReactNode; art?: EmptyArtKind}) {
@@ -85,6 +86,35 @@ export function useSubmit(onDone?: () => void) {
 
 export function SubmitButton({busy, children, danger, disabled}: {busy: boolean; children: ReactNode; danger?: boolean; disabled?: boolean}) {
   return <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`} disabled={busy || disabled}>{busy && <LoaderCircle size={17} className="spin" aria-hidden="true"/>}{children}</button>;
+}
+
+/**
+ * N2: numbers travel to their new value instead of jumping. Never blocks the
+ * final value, and settles instantly when the OS asks for less motion.
+ */
+export function CountUp({value, format, duration = 420}: {value: number; format: (n: number) => string; duration?: number}) {
+  const [shown, setShown] = useState(() => prefersReducedMotion() ? value : 0);
+  const from = useRef(prefersReducedMotion() ? value : 0);
+  useEffect(() => {
+    if (prefersReducedMotion() || from.current === value) {
+      from.current = value;
+      setShown(value);
+      return;
+    }
+    const begin = from.current;
+    const start = typeof performance === 'object' ? performance.now() : Date.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      setShown(Math.round(begin + (value - begin) * (1 - (1 - p) ** 3)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+  // Screen readers get the final number once instead of every frame.
+  return <><span aria-hidden="true">{format(shown)}</span><span className="visually-hidden">{format(value)}</span></>;
 }
 
 export function FormError({error}: {error: string}) { return error ? <p className="form-error" role="alert">{error}</p> : null; }
