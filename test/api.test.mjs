@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, stat} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -12,7 +12,7 @@ import {openStore} from '../server/store.mjs';
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'life-os-api-'));
   const path = join(dir, 'life.sqlite');
-  let store, server, base;
+  let store, server, base, token;
 
   async function start() {
     store = await openStore(path);
@@ -27,6 +27,14 @@ async function fixture(t) {
     server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}/api`;
+    // The router is passcode-protected; sign in once per started server.
+    const login = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({passcode: process.env.LIFE_OS_PASSCODE ?? '1234'}),
+    });
+    if (!login.ok) throw new Error(`login failed with ${login.status}`);
+    ({token} = await login.json());
   }
 
   async function stop() {
@@ -47,7 +55,9 @@ async function fixture(t) {
     const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body));
     const response = await fetch(base + endpoint, {
       method,
-      ...(payload === undefined ? {} : {headers: {'Content-Type': 'application/json'}, body: payload}),
+      ...(payload === undefined
+        ? {headers: {Authorization: `Bearer ${token}`}}
+        : {headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`}, body: payload}),
       signal: AbortSignal.timeout(5000),
     });
     const result = await response.text();
@@ -220,7 +230,7 @@ test('SQLite restart preserves all collections, settings, and the first session 
 
   const input = {id: 'timer:token-1', kind: 'focus', minutes: 25, date: '2024-03-01', endedAt: '2024-03-01T01:00:00+03:00'};
   const session = await post('/sessions', input);
-  assert.deepEqual(session, {...input, endedAt: '2024-02-29T22:00:00.000Z', label: ''});
+  assert.deepEqual(session, {...input, endedAt: '2024-02-29T22:00:00.000Z', label: '', taskId: null});
   assert.deepEqual(await post('/sessions', {...input, minutes: 30, label: 'محاولة ثانية'}, 200), session);
   const saved = await patch(`/sessions/${encodeURIComponent(input.id)}`, {label: 'جلسة عميقة'});
   const extra = await post('/sessions', {...input, id: 'timer-2', kind: 'break', minutes: 5});
@@ -255,6 +265,8 @@ test('invalid requests and unknown routes return only an Arabic JSON error', asy
     post('/habits?date=2024-02-30', {name: 'عادة'}, 400),
     put('/habits/1/completions/2024-02-29?date=2024-03-01', {done: 'true'}, 400),
     post('/sessions', {id: 'token', date: '2024-03-01', kind: 'focus', minutes: 25, endedAt: '2024-02-30T00:00:00Z'}, 400),
+    post('/sessions', {id: 'token', date: '2024-03-01', kind: 'focus', minutes: 25, endedAt: '2024-03-01T00:00:00Z', taskId: 'abc'}, 400),
+    post('/sessions', {id: 'token', date: '2024-03-01', kind: 'focus', minutes: 25, endedAt: '2024-03-01T00:00:00Z', taskId: 1.5}, 400),
     patch('/timer-settings', {focusMinutes: '25'}, 400),
     patch('/timer-settings', {focusMinutes: 0}, 400),
     patch('/timer-settings', {breakMinutes: 61}, 400),
@@ -289,4 +301,86 @@ test('failed snapshot writes restore the last persisted state instead of exposin
   const saved = await patch(`/tasks/${task.id}`, {title: 'أصبح الحفظ ممكنًا'});
   await restart();
   assert.deepEqual(await get('/tasks'), [saved]);
+});
+
+test('focus sessions link to tasks, survive deletion, and keep the link through backups', async (t) => {
+  const {get, post, patch, remove} = await fixture(t);
+  const task = await post('/tasks', {title: 'كتابة التقرير'});
+  const link = (id, extra = {}) => ({id, kind: 'focus', minutes: 25, date: '2024-03-01', endedAt: '2024-03-01T09:00:00Z', ...extra});
+
+  const linked = await post('/sessions', link('linked', {taskId: task.id}));
+  assert.equal(linked.taskId, task.id);
+  assert.equal((await get('/sessions')).find(({id}) => id === 'linked').taskId, task.id);
+
+  // A queued session that outlives its task is stored unlinked instead of failing the retry loop.
+  const orphan = await post('/sessions', link('orphan', {taskId: 9999}));
+  assert.equal(orphan.taskId, null);
+
+  const relinked = await patch('/sessions/orphan', {label: '', taskId: task.id});
+  assert.equal(relinked.taskId, task.id);
+  assert.equal((await patch('/sessions/orphan', {label: 'تركيز', taskId: null})).taskId, null);
+  assertArabicError(await patch('/sessions/orphan', {label: 'تركيز', taskId: 9999}, 400));
+  assert.equal((await get('/sessions')).find(({id}) => id === 'orphan').label, 'تركيز');
+
+  await remove(`/tasks/${task.id}`);
+  const survived = await get('/sessions');
+  assert.equal(survived.length, 2);
+  assert.equal(survived.find(({id}) => id === 'linked').taskId, null);
+  assert.equal(survived.find(({id}) => id === 'linked').minutes, 25);
+
+  const kept = await post('/tasks', {title: 'مهمة محفوظة'});
+  await post('/sessions', link('kept', {taskId: kept.id}));
+  const backup = await get('/backup/export');
+  assert.equal(backup.version, 2);
+  assert.equal(backup.data.sessions.find(({id}) => id === 'kept').taskId, kept.id);
+
+  await post('/backup/import?date=2024-03-01', backup, 200);
+  const [restoredTask] = (await get('/tasks')).filter(({title}) => title === 'مهمة محفوظة');
+  assert.ok(restoredTask && restoredTask.id !== kept.id);
+  const restoredSession = (await get('/sessions')).find(({id}) => id === 'kept');
+  assert.equal(restoredSession.taskId, restoredTask.id);
+});
+
+test('opening a version 1 database adds the optional task link without losing sessions', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'life-os-migrate-'));
+  const path = join(dir, 'life.sqlite');
+  t.after(() => rm(dir, {recursive: true, force: true}));
+
+  const {Database} = await initSqlJs();
+  const legacy = new Database();
+  try {
+    legacy.run(`CREATE TABLE sessions (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('focus', 'break')),
+      minutes INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND CASE kind WHEN 'focus' THEN 180 ELSE 60 END),
+      date TEXT NOT NULL,
+      ended_at TEXT NOT NULL,
+      label TEXT NOT NULL
+    ) STRICT;
+    INSERT INTO sessions (id, kind, minutes, date, ended_at, label)
+      VALUES ('old-1', 'focus', 30, '2024-03-01', '2024-03-01T09:00:00.000Z', '');
+    PRAGMA user_version = 1;`);
+    await writeFile(path, Buffer.from(legacy.export()));
+  } finally {
+    legacy.close();
+  }
+
+  const store = await openStore(path);
+  let sessions;
+  try {
+    sessions = store.listSessions();
+  } finally {
+    store.close();
+  }
+  assert.deepEqual(sessions, [{
+    id: 'old-1', kind: 'focus', minutes: 30, date: '2024-03-01', endedAt: '2024-03-01T09:00:00.000Z', label: '', taskId: null,
+  }]);
+
+  const migrated = new Database(await readFile(path));
+  try {
+    assert.deepEqual(migrated.exec('PRAGMA user_version')[0].values, [[2]]);
+    assert.deepEqual(migrated.exec('SELECT task_id FROM sessions')[0].values, [[null]]);
+  } finally {
+    migrated.close();
+  }
 });

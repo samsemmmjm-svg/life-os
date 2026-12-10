@@ -6,15 +6,16 @@ const timerKey = 'masar.timer.v1';
 const queueKey = 'masar.sessions.pending.v1';
 let audio: AudioContext | undefined;
 
-type State = {kind: SessionKind; minutes: number; remaining: number; deadline: number | null; id: string | null};
+type State = {kind: SessionKind; minutes: number; remaining: number; deadline: number | null; id: string | null; taskId: number | null};
 const read = <T,>(key: string, otherwise: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? otherwise; } catch { return otherwise; } };
 const write = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Private browsing can block storage. */ } };
-const blank = (kind: SessionKind, minutes: number): State => ({kind, minutes, remaining: minutes * 60_000, deadline: null, id: null});
+const blank = (kind: SessionKind, minutes: number, taskId: number | null = null): State => ({kind, minutes, remaining: minutes * 60_000, deadline: null, id: null, taskId});
+const taskLink = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 const validKind = (kind: unknown): kind is SessionKind => kind === 'focus' || kind === 'break';
 const validMinutes = (minutes: number, kind: SessionKind) => Number.isInteger(minutes) && minutes >= 1 && minutes <= (kind === 'focus' ? 180 : 60);
 const load = (): State => {
   const old = read<Partial<State> | null>(timerKey, null);
-  if (old && validKind(old.kind) && typeof old.minutes === 'number' && validMinutes(old.minutes, old.kind) && typeof old.remaining === 'number' && old.remaining >= 0 && old.remaining <= old.minutes * 60_000 && (old.deadline === null || (typeof old.deadline === 'number' && Number.isFinite(old.deadline) && typeof old.id === 'string')) && (old.id === null || typeof old.id === 'string')) return old as State;
+  if (old && validKind(old.kind) && typeof old.minutes === 'number' && validMinutes(old.minutes, old.kind) && typeof old.remaining === 'number' && old.remaining >= 0 && old.remaining <= old.minutes * 60_000 && (old.deadline === null || (typeof old.deadline === 'number' && Number.isFinite(old.deadline) && typeof old.id === 'string')) && (old.id === null || typeof old.id === 'string')) return {...(old as State), taskId: taskLink(old.taskId)};
   return blank('focus', 25);
 };
 function unlockSound() {
@@ -69,7 +70,7 @@ export function usePomodoro(onSaved: (session: Session) => void) {
   useEffect(() => {
     if (!state.deadline || state.deadline > now || !state.id) return;
     const ended = new Date(state.deadline);
-    const session: Session = {id: state.id, kind: state.kind, minutes: state.minutes, date: dayKey(ended), endedAt: ended.toISOString(), label: ''};
+    const session: Session = {id: state.id, kind: state.kind, minutes: state.minutes, date: dayKey(ended), endedAt: ended.toISOString(), label: '', taskId: state.taskId};
     setPending((items) => {
       const next = items.some(({id}) => id === session.id) ? items : [...items, session];
       write(queueKey, next); return next;
@@ -85,7 +86,7 @@ export function usePomodoro(onSaved: (session: Session) => void) {
     start(minutes: number) {
       if (state.deadline !== null) return;
       unlockSound(); setAlert('');
-      const active = state.id && state.remaining > 0 ? state : blank(state.kind, minutes);
+      const active = state.id && state.remaining > 0 ? state : blank(state.kind, minutes, state.taskId);
       const start = Date.now(); setNow(start);
       const id = active.id ?? (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `session-${start}-${Math.random().toString(36).slice(2)}`);
       remember({...active, id, deadline: start + active.remaining});
@@ -96,7 +97,11 @@ export function usePomodoro(onSaved: (session: Session) => void) {
       if (left <= 0) {setNow(Date.now()); return;}
       remember({...state, remaining: left, deadline: null});
     },
-    reset(kind: SessionKind, minutes: number) { setAlert(''); remember(blank(kind, minutes)); },
+    reset(kind: SessionKind, minutes: number) { setAlert(''); remember(blank(kind, minutes, state.taskId)); },
+    linkTask(taskId: number | null) {
+      if (state.id !== null) return;
+      remember({...state, taskId});
+    },
   };
 }
 export type Timer = ReturnType<typeof usePomodoro>;

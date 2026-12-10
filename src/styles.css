@@ -147,6 +147,23 @@ svg { flex: none; }
 .timer-actions .primary { min-width: 9.3rem; }
 .reset { border: 1px solid var(--rule); }
 .focus-note { max-width: 39ch; text-align: center; }
+.focus-task { width: 100%; max-width: 25rem; }
+.focus-week { margin: 0; }
+.week-panel { display: grid; gap: .68rem; padding: .85rem .9rem .95rem; }
+.week-summary { display: flex; flex-wrap: wrap; gap: .3rem 1.05rem; }
+.week-stat { display: inline-flex; align-items: baseline; gap: .3rem; color: var(--muted); font-size: .82rem; }
+.week-stat b { color: var(--text); font-size: 1.16rem; font-weight: 820; }
+.week-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: .32rem; align-items: end; height: 92px; padding: 0; margin-block: .18rem 0; list-style: none; }
+.week-bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .28rem; height: 100%; min-width: 0; }
+.week-bar > i { display: block; width: 100%; min-height: 3px; border-radius: .28rem .28rem 0 0; background: var(--accent-soft); border: 1px solid #2f5c58; border-bottom: none; }
+.week-bar.is-empty > i { background: var(--track); border-color: transparent; }
+.week-bar.is-today > i { background: var(--accent); border-color: var(--accent); }
+.week-bar > small { font-size: .67rem; color: var(--muted); white-space: nowrap; }
+.week-bar.is-today > small { color: var(--accent); font-weight: 800; }
+.week-tasks { display: grid; gap: .18rem; padding: .55rem 0 0; margin: 0; list-style: none; border-top: 1px solid var(--rule); }
+.week-task { display: flex; align-items: baseline; gap: .5rem; min-width: 0; color: var(--muted); font-size: .82rem; }
+.week-task b { color: var(--text); white-space: nowrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .session-row { display: flex; align-items: center; gap: .57rem; padding: .58rem .68rem; }
 .session-row .muted { font-size: .8rem; }
 .notice { display: flex; gap: .48rem; align-items: center; padding: .62rem .75rem; border: 1px solid #7f6c53; border-radius: .65rem; background: #323044; color: var(--amber); font-size: .88rem; }

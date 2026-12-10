@@ -402,6 +402,10 @@ export default function App() {
         throw error;
       }
     },
+    async complete(taskId: number) {
+      const task = data?.tasks.find((item) => item.id === taskId);
+      if (task) await toggleTask(task);
+    },
   };
   return <>
     <a href="#content" className="skip-link" onClick={(event) => {event.preventDefault(); document.getElementById('content')?.focus();}}>انتقل إلى المحتوى</a>
@@ -450,7 +454,7 @@ export default function App() {
         {page === 'tasks' && <Tasks tasks={data.tasks} mutation={taskMutation}/>}
         {page === 'notes' && <Notes notes={data.notes} mutation={noteMutation}/>}
         {page === 'habits' && <Habits habits={data.habits} date={date} mutation={habitMutation}/>}
-        {page === 'focus' && <Focus timer={timer} settings={data.timerSettings} sessions={data.sessions} mutation={focusMutation}/>}
+        {page === 'focus' && <Focus timer={timer} date={date} tasks={data.tasks} settings={data.timerSettings} sessions={data.sessions} mutation={focusMutation}/>}
       </>}
       {pendingImport && (
         <Modal title="تأكيد استيراد النسخة الاحتياطية" onClose={() => !importing && setPendingImport(null)}>

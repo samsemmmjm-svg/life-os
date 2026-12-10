@@ -42,7 +42,8 @@ const schema = `
     minutes INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND CASE kind WHEN 'focus' THEN 180 ELSE 60 END),
     date TEXT NOT NULL,
     ended_at TEXT NOT NULL,
-    label TEXT NOT NULL
+    label TEXT NOT NULL,
+    task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL
   ) STRICT;
   CREATE TABLE timer_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -50,14 +51,20 @@ const schema = `
     break_minutes INTEGER NOT NULL CHECK (break_minutes BETWEEN 1 AND 60)
   ) STRICT;
   INSERT INTO timer_settings (id, focus_minutes, break_minutes) VALUES (1, 25, 5);
-  PRAGMA user_version = 1;
+  PRAGMA user_version = 2;
+`;
+
+// Version 1 databases only lack the optional link between a session and its task.
+const schemaV1ToV2 = `
+  ALTER TABLE sessions ADD COLUMN task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL;
+  PRAGMA user_version = 2;
 `;
 
 const timestamps = 'created_at AS createdAt, updated_at AS updatedAt';
 const taskFields = `id, title, details, status, priority, due_date AS dueDate, completed_date AS completedDate, ${timestamps}`;
 const noteFields = `id, title, body, tags, ${timestamps}`;
 const habitFields = `id, name, description, ${timestamps}`;
-const sessionFields = 'id, kind, minutes, date, ended_at AS endedAt, label';
+const sessionFields = 'id, kind, minutes, date, ended_at AS endedAt, label, task_id AS taskId';
 const settingsFields = 'focus_minutes AS focusMinutes, break_minutes AS breakMinutes';
 const now = () => new Date().toISOString();
 
@@ -162,7 +169,8 @@ export async function openStore(filePath) {
   try {
     const {user_version: version} = first('PRAGMA user_version');
     if (version === 0) mutate(() => db.run(schema), true);
-    else if (version !== 1) throw new Error('Unsupported database schema version');
+    else if (version === 1) mutate(() => db.run(schemaV1ToV2), true);
+    else if (version !== 2) throw new Error('Unsupported database schema version');
   } catch (error) {
     db.close();
     throw error;
@@ -240,14 +248,17 @@ export async function openStore(filePath) {
     },
 
     listSessions: () => query(`SELECT ${sessionFields} FROM sessions ORDER BY ended_at DESC, id DESC`),
-    createSession({id, kind, minutes, date, endedAt, label}) {
+    getSession: (id) => first(`SELECT ${sessionFields} FROM sessions WHERE id = ?`, [id]),
+    createSession({id, kind, minutes, date, endedAt, label, taskId}) {
       const saved = first(`SELECT ${sessionFields} FROM sessions WHERE id = ?`, [id]);
       if (saved) return {session: saved, created: false};
-      const session = mutate(() => first(`INSERT INTO sessions (id, kind, minutes, date, ended_at, label)
-        VALUES (?, ?, ?, ?, ?, ?) RETURNING ${sessionFields}`, [id, kind, minutes, date, endedAt, label]));
+      // Queued sessions may arrive after their task was deleted; keep the session unlinked instead of failing.
+      const linked = taskId === null ? null : first('SELECT id FROM tasks WHERE id = ?', [taskId])?.id ?? null;
+      const session = mutate(() => first(`INSERT INTO sessions (id, kind, minutes, date, ended_at, label, task_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${sessionFields}`, [id, kind, minutes, date, endedAt, label, linked]));
       return {session, created: true};
     },
-    updateSession: (id, label) => mutate(() => first(`UPDATE sessions SET label = ? WHERE id = ? RETURNING ${sessionFields}`, [label, id])),
+    updateSession: (id, {label, taskId}) => mutate(() => first(`UPDATE sessions SET label = ?, task_id = ? WHERE id = ? RETURNING ${sessionFields}`, [label, taskId, id])),
     deleteSession: (id) => mutate(() => first('DELETE FROM sessions WHERE id = ? RETURNING id', [id])),
 
     getTimerSettings: () => first(`SELECT ${settingsFields} FROM timer_settings WHERE id = 1`),
@@ -259,10 +270,10 @@ export async function openStore(filePath) {
       const notes = query(`SELECT id, title, body, tags, created_at AS createdAt, updated_at AS updatedAt FROM notes ORDER BY id ASC`).map(parseNote);
       const habits = query(`SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM habits ORDER BY id ASC`);
       const habitCompletions = query(`SELECT habit_id AS habitId, day FROM habit_completions ORDER BY habit_id ASC, day ASC`);
-      const sessions = query(`SELECT id, kind, minutes, date, ended_at AS endedAt, label FROM sessions ORDER BY ended_at ASC, id ASC`);
+      const sessions = query(`SELECT id, kind, minutes, date, ended_at AS endedAt, label, task_id AS taskId FROM sessions ORDER BY ended_at ASC, id ASC`);
       const timerSettings = first(`SELECT focus_minutes AS focusMinutes, break_minutes AS breakMinutes FROM timer_settings WHERE id = 1`) ?? {focusMinutes: 25, breakMinutes: 5};
       return {
-        version: 1,
+        version: 2,
         exportedAt: now(),
         data: {tasks, notes, habits, habitCompletions, sessions, timerSettings},
       };
@@ -291,6 +302,7 @@ export async function openStore(filePath) {
         db.run('DELETE FROM sessions');
 
         const habitIdMap = new Map();
+        const taskIdMap = new Map();
         for (const habit of habits) {
           const name = String(habit?.name ?? '').trim();
           if (!name) continue;
@@ -327,10 +339,13 @@ export async function openStore(filePath) {
           const completedDate = status === 'done' ? String(task?.completedDate || asOf) : null;
           const createdAt = String(task?.createdAt || now());
           const updatedAt = String(task?.updatedAt || createdAt);
-          db.run(
-            'INSERT INTO tasks (title, details, status, priority, due_date, completed_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          const inserted = first(
+            'INSERT INTO tasks (title, details, status, priority, due_date, completed_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
             [title, details, status, priority, dueDate, completedDate, createdAt, updatedAt]
           );
+          if (task?.id !== undefined && inserted?.id !== undefined) {
+            taskIdMap.set(task.id, inserted.id);
+          }
         }
 
         for (const note of notes) {
@@ -355,9 +370,10 @@ export async function openStore(filePath) {
           const endedAt = String(session?.endedAt || now());
           const label = String(session?.label ?? '');
           const id = String(session?.id || randomUUID());
+          const taskId = session?.taskId === null || session?.taskId === undefined ? null : taskIdMap.get(session.taskId) ?? null;
           db.run(
-            'INSERT OR IGNORE INTO sessions (id, kind, minutes, date, ended_at, label) VALUES (?, ?, ?, ?, ?, ?)',
-            [id, kind, minutes, date, endedAt, label]
+            'INSERT OR IGNORE INTO sessions (id, kind, minutes, date, ended_at, label, task_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [id, kind, minutes, date, endedAt, label, taskId]
           );
         }
 
