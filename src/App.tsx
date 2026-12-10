@@ -4,8 +4,8 @@ import {api, authStatus, clearAuthToken, loginWithPasscode, logoutSession, listF
 import {Backups} from './Backups';
 import {DataMenu} from './DataMenu';
 import {Dashboard} from './Dashboard';
-import {Tasks} from './Tasks';
-import {Notes} from './Notes';
+import {TaskEditor, Tasks} from './Tasks';
+import {NoteEditor, Notes} from './Notes';
 import {Habits} from './Habits';
 import {Focus} from './Focus';
 import {dayKey, numeral} from './time';
@@ -166,6 +166,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [quick, setQuick] = useState<'task' | 'note' | null>(null);
   const {notify} = useNotices();
   const {t, locale} = useT();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -480,7 +481,16 @@ export default function App() {
       {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{t(timer.alert)}</span><button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={timer.clearAlert}><X size={17}/></button></div>}
       {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>{t('header.loadingDay')}</div> : <Empty icon={CircleAlert} title={t('header.offlineTitle')} text={issue || t('header.offlineText')} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>{t('common.retryShort')}</button>}/> : <>
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button></div>}
-        {page === 'home' && <Dashboard date={date} data={data} toggle={toggleTask} track={(id, done) => trackHabit(id, date, done)}/>}
+        {page === 'home' && <Dashboard
+          date={date}
+          data={data}
+          toggle={toggleTask}
+          track={(id, done) => trackHabit(id, date, done)}
+          onNewTask={() => setQuick('task')}
+          onNewNote={() => setQuick('note')}
+          onStartFocus={() => {if (!timer.running) timer.start(data.timerSettings.focusMinutes); location.hash = '#focus';}}
+          saveNote={noteMutation.save}
+        />}
         {page === 'tasks' && <Tasks tasks={data.tasks} date={date} mutation={taskMutation}/>}
         {page === 'notes' && <Notes notes={data.notes} mutation={noteMutation}/>}
         {page === 'habits' && <Habits habits={data.habits} date={date} mutation={habitMutation}/>}
@@ -500,6 +510,12 @@ export default function App() {
           onClose={() => setShowBackups(false)}
           onRestored={(message) => {setShowBackups(false); notify('success', message); reload();}}
         />
+      )}
+      {quick === 'task' && (
+        <TaskEditor initialStatus="today" onClose={() => setQuick(null)} save={taskMutation.save}/>
+      )}
+      {quick === 'note' && (
+        <NoteEditor onClose={() => setQuick(null)} save={noteMutation.save}/>
       )}
       {pendingImport && (
         <Modal title={t('backup.confirmTitle')} onClose={() => !importing && setPendingImport(null)}>

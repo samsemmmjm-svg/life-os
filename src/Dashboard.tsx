@@ -6,6 +6,8 @@ import {weekStats} from './stats';
 import {fullDay, numeral, weekday} from './time';
 import {orderTasks, TaskRow} from './Tasks';
 import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
+import {WeeklyReview} from './WeeklyReview';
+import {type Note, type NoteInput} from './api';
 
 function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onToggle: () => Promise<unknown>}) {
   const {t, locale} = useT();
@@ -14,7 +16,16 @@ function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onTogg
   return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done, locale))} label={action}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
 }
 
-export function Dashboard({date, data, toggle, track}: {date: string; data: Data; toggle: (task: Task) => Promise<Task>; track: (id: number, done: boolean) => Promise<unknown>}) {
+export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, saveNote}: {
+  date: string;
+  data: Data;
+  toggle: (task: Task) => Promise<Task>;
+  track: (id: number, done: boolean) => Promise<unknown>;
+  onNewTask: () => void;
+  onNewNote: () => void;
+  onStartFocus: () => void;
+  saveNote: (input: NoteInput) => Promise<Note>;
+}) {
   const {t, locale} = useT();
   const done = data.tasks.filter((task) => task.status === 'done' && task.completedDate === date).length;
   const today = data.tasks.filter((task) => task.status === 'today' || (task.status === 'upcoming' && task.dueDate === date)).sort(orderTasks);
@@ -33,7 +44,7 @@ export function Dashboard({date, data, toggle, track}: {date: string; data: Data
       <p className="muted">{total ? t('dash.remaining', {count: numeral(today.length, locale)}) : t('dash.addFirst')}</p>
       <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b>{numeral(minutes, locale)} {t('unit.minuteShort')}</b></a></div>
     </div>
-    <div className="quick-actions"><a className="button secondary" href="#tasks"><Plus size={18}/>{t('dash.todayTasks')}</a><a className="button secondary" href="#notes"><NotebookPen size={18}/>{t('dash.captureIdea')}</a><a className="button secondary" href="#focus"><Timer size={18}/>{t('dash.focusSession')}</a></div>
+    <div className="quick-actions"><button type="button" className="button secondary" onClick={onNewTask}><Plus size={18}/>{t('quick.task')}</button><button type="button" className="button secondary" onClick={onNewNote}><NotebookPen size={18}/>{t('quick.note')}</button><button type="button" className="button secondary" onClick={onStartFocus}><Timer size={18}/>{t('quick.focus')}</button></div>
     <section className="content-stack">
       <SectionTitle title={t('dash.week')} action={<a className="text-button" href="#focus">{t('dash.focusSession')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
       <div className="panel week-panel">
@@ -58,6 +69,7 @@ export function Dashboard({date, data, toggle, track}: {date: string; data: Data
         {week.bestDay ? <p className="muted">{t('dash.best', {day: fullDay(week.bestDay.date, locale), minutes: numeral(week.bestDay.focusMinutes, locale)})}</p> : <p className="muted">{t('dash.noWeek')}</p>}
       </div>
     </section>
+    <WeeklyReview date={date} data={data} save={saveNote}/>
     <section className="content-stack">
       <SectionTitle title={t('dash.nextToday')} action={<a className="text-button" href="#tasks">{t('dash.allTasks')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
       {today.length ? <ul className="items">{today.slice(0, 4).map((task) => <TaskRow key={task.id} task={task} onToggle={() => toggle(task)}/>)}</ul> : <div className="panel quiet-row"><ClipboardList size={23}/><p>{t('dash.noTodayTasks')}</p><a href="#tasks" className="text-button">{t('dash.manageTasks')}</a></div>}
