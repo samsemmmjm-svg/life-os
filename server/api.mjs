@@ -12,6 +12,7 @@ const taskMissing = 'المهمة غير موجودة.';
 const noteMissing = 'الملاحظة غير موجودة.';
 const habitMissing = 'العادة غير موجودة.';
 const sessionMissing = 'الجلسة غير موجودة.';
+const sessionTaskMissing = 'المهمة المرتبطة غير موجودة.';
 const bad = (message) => { throw new ApiError(400, message); };
 const pick = (input, key, fallback) => Object.hasOwn(input, key) ? input[key] : fallback;
 
@@ -124,6 +125,13 @@ function habitInput(input, prior) {
 }
 
 const sessionLabel = (value) => text(value, 'اسم الجلسة', 120, {trim: true});
+
+function taskReference(value) {
+  if (value === null) return null;
+  if (!Number.isSafeInteger(value) || value < 1) bad('أرسل معرّف مهمة صالحًا أو اتركه فارغًا.');
+  return value;
+}
+
 function sessionInput(input) {
   const kind = choice(input.kind, ['focus', 'break'], 'نوع الجلسة');
   return {
@@ -133,6 +141,7 @@ function sessionInput(input) {
     date: day(input.date, 'تاريخ الجلسة'),
     endedAt: sessionEnd(input.endedAt),
     label: sessionLabel(pick(input, 'label', '')),
+    taskId: Object.hasOwn(input, 'taskId') ? taskReference(input.taskId) : null,
   };
 }
 
@@ -305,8 +314,12 @@ export function createApiRouter(store) {
   });
   router.patch('/sessions/:id', (req, res) => {
     const id = sessionId(req.params.id);
-    const label = sessionLabel(objectBody(req).label);
-    res.json(found(store.updateSession(id, label), sessionMissing));
+    const body = objectBody(req);
+    const label = sessionLabel(body.label);
+    const current = found(store.getSession(id), sessionMissing);
+    const taskId = Object.hasOwn(body, 'taskId') ? taskReference(body.taskId) : current.taskId;
+    if (taskId !== null && !store.getTask(taskId)) bad(sessionTaskMissing);
+    res.json(store.updateSession(id, {label, taskId}));
   });
   router.delete('/sessions/:id', remove(sessionId, store.deleteSession, sessionMissing));
 
