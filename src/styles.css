@@ -289,6 +289,12 @@ input[dir='auto'], textarea[dir='auto'] { text-align: start; }
 .goal-head b { color: var(--text); font-variant-numeric: tabular-nums; }
 .goal-note { margin: 0; font-size: .78rem; }
 .stats-page .tag b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.stale-bar { border-color: var(--today-border); }
+.stale-bar.is-old { border-color: var(--amber); }
+.crash { max-width: 34rem; margin: 12vh auto; padding: 1.2rem; display: grid; gap: .7rem; justify-items: start; }
+.crash h1 { font-size: 1.25rem; font-weight: 850; }
+.crash p { margin: 0; }
+.crash .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .best-days { list-style: none; margin: 0; padding: .7rem .75rem; display: grid; gap: .45rem; }
 .best-days li { display: grid; grid-template-columns: minmax(4.2rem, auto) 1fr minmax(2.2rem, auto); align-items: center; gap: .55rem; font-size: .8rem; }
 .best-day-date { color: var(--muted); font-variant-numeric: tabular-nums; }
