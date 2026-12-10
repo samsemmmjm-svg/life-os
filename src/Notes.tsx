@@ -133,7 +133,7 @@ export function Notes({notes, mutation, tasks = [], seed}: {notes: Note[]; mutat
       {note.body && <p className="note-body" dir="auto">{note.body}</p>}
       <div className="note-meta">{pinned && <span className="pin-badge">{t('notes.pinnedLabel')}</span>}{linkedTitle && <span className="link-chip" title={t('notes.linkChip', {title: linkedTitle})}><Link2 size={12}/><bdi>{linkedTitle}</bdi></span>}<span>{shortDay(dayKey(new Date(note.updatedAt)), locale)}</span><div className="tag-list">{note.tags.map((name) => <button type="button" className="tag" aria-pressed={chosen === name} key={name} onClick={() => setTag(chosen === name ? '' : name)}><Hash size={12}/><bdi>{name}</bdi></button>)}</div></div>
     </li>;
-    })}</ul> : <Empty icon={NotebookPen} title={search || chosen ? t('notes.emptySearch') : t('notes.empty')} text={search || chosen ? t('notes.emptySearchText') : t('notes.emptyText')}/>}
+    })}</ul> : <Empty art="notes" icon={NotebookPen} title={search || chosen ? t('notes.emptySearch') : t('notes.empty')} text={search || chosen ? t('notes.emptySearchText') : t('notes.emptyText')}/>}
     {edit && <NoteEditor
       note={edit === 'new' ? undefined : edit}
       onClose={() => setEdit(null)}

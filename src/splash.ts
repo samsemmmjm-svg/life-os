@@ -3,8 +3,22 @@
 import {prefersReducedMotion} from './motion.ts';
 
 export {prefersReducedMotion};
-export const splashDuration = 1_800;
-export const splashFadeOut = 360;
+/** The splash is decorative: it leaves as soon as the day is ready, and never lingers. */
+export const splashMin = 650;
+export const splashMax = 1_300;
+export const splashFadeOut = 260;
+/** Kept for compatibility with older callers and tests. */
+export const splashDuration = splashMax;
+
+/**
+ * True once the overlay should start fading: immediately after the minimum when
+ * the app is ready, or at the hard limit when it is not (a stuck network must
+ * never hide the screen).
+ */
+export function shouldStopSplash({elapsed, ready}: {elapsed: number; ready: boolean}): boolean {
+  if (!Number.isFinite(elapsed) || elapsed < 0) return false;
+  return ready ? elapsed >= splashMin : elapsed >= splashMax;
+}
 
 export type SplashState = {shown: boolean; reducedMotion: boolean};
 

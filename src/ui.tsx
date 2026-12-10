@@ -1,3 +1,4 @@
+import {EmptyArt, type EmptyArtKind} from './EmptyArt';
 import {useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {Check, LoaderCircle, X, type LucideIcon} from 'lucide-react';
 import {errorText} from './feedback';
@@ -5,8 +6,8 @@ import {useT} from './i18n/provider';
 import {useNotices} from './notices';
 import {clearDraft, isEmptyDraft, readDraft, writeDraft, type DraftFields} from './drafts';
 
-export function Empty({icon: Icon, title, text, action}: {icon: LucideIcon; title: string; text: string; action?: ReactNode}) {
-  return <div className="empty panel"><span className="empty-icon"><Icon size={24} strokeWidth={1.7}/></span><h3>{title}</h3><p>{text}</p>{action}</div>;
+export function Empty({icon: Icon, title, text, action, art}: {icon: LucideIcon; title: string; text: string; action?: ReactNode; art?: EmptyArtKind}) {
+  return <div className={`empty panel${art ? ' has-art' : ''}`}>{art ? <EmptyArt kind={art}/> : <span className="empty-icon"><Icon size={24} strokeWidth={1.7}/></span>}<h3>{title}</h3><p>{text}</p>{action}</div>;
 }
 
 export function SectionTitle({title, action}: {title: string; action?: ReactNode}) {
