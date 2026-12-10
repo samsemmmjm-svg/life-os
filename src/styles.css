@@ -249,3 +249,9 @@ body:has(dialog[open]) { overflow: hidden; }
   .modal { inset: 0; margin: auto; border-radius: .85rem; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } .progress-track > div { transition: none; } }
+
+/* Language switch: three equal choices, self-labelled so each keeps its own font/direction. */
+.language-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.language-picker button { font-weight: 650; }
+/* "Read more" chevrons point forward: left in RTL, mirrored in LTR. */
+[dir='ltr'] .arrow-forward { transform: scaleX(-1); }

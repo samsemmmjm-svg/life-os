@@ -1,3 +1,6 @@
+import {getLocale, t, translate as translateKey} from './i18n/index';
+import type {Locale} from './i18n/index';
+
 export type Status = 'today' | 'upcoming' | 'done';
 export type Priority = 'low' | 'medium' | 'high';
 export type TaskInput = {title: string; details: string; status: Status; priority: Priority; dueDate: string | null};
@@ -46,6 +49,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
   const token = getAuthToken();
   const headers: Record<string, string> = {
+    'Accept-Language': getLocale(),
     ...(body ? {'Content-Type': 'application/json'} : {}),
     ...(token ? {Authorization: `Bearer ${token}`} : {}),
   };
@@ -61,7 +65,7 @@ export async function api<T>(path: string, method = 'GET', body?: object, signal
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiError('الخادم المحلي لا يستجيب. شغّله ثم حاول مرة أخرى.');
+    throw new ApiError(t('error.network'));
   }
   if (!response.ok) {
     if (response.status === 401 && path !== '/auth/login') {
@@ -70,7 +74,7 @@ export async function api<T>(path: string, method = 'GET', body?: object, signal
     const result = await response.json().catch(() => null);
     const retryAfter = Number(response.headers.get('Retry-After') ?? '');
     throw new ApiError(
-      result?.error || 'تعذّر إتمام الطلب.',
+      result?.error || t('error.generic'),
       response.status,
       Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 0,
     );
@@ -98,6 +102,6 @@ export const restoreBackup = (name: string) =>
 
 export const listFor = (path: string, date: string) => `${path}?date=${encodeURIComponent(date)}`;
 export const putRow = <T extends {id: number | string}>(rows: T[], row: T): T[] => rows.some(({id}) => id === row.id) ? rows.map((old) => old.id === row.id ? row : old) : [row, ...rows];
-export const statuses: Record<Status, string> = {today: 'اليوم', upcoming: 'قريبًا', done: 'مكتمل'};
-export const priorities: Record<Priority, string> = {low: 'منخفضة', medium: 'متوسطة', high: 'عالية'};
-export const kindName: Record<SessionKind, string> = {focus: 'تركيز', break: 'استراحة'};
+export const statuses = (locale: Locale): Record<Status, string> => ({today: translateKey(locale, 'status.today'), upcoming: translateKey(locale, 'status.upcoming'), done: translateKey(locale, 'status.done')});
+export const priorities = (locale: Locale): Record<Priority, string> => ({low: translateKey(locale, 'priority.low'), medium: translateKey(locale, 'priority.medium'), high: translateKey(locale, 'priority.high')});
+export const kindName = (locale: Locale): Record<SessionKind, string> => ({focus: translateKey(locale, 'kind.focus'), break: translateKey(locale, 'kind.break')});

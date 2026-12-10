@@ -1,5 +1,6 @@
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {Router} from 'express';
+import {t, translate} from './i18n.mjs';
 import {BACKUP_RETENTION, InvalidBackupError} from './store.mjs';
 
 class ApiError extends Error {
@@ -9,52 +10,52 @@ class ApiError extends Error {
   }
 }
 
-const taskMissing = 'المهمة غير موجودة.';
-const noteMissing = 'الملاحظة غير موجودة.';
-const habitMissing = 'العادة غير موجودة.';
-const sessionMissing = 'الجلسة غير موجودة.';
-const sessionTaskMissing = 'المهمة المرتبطة غير موجودة.';
-const bad = (message) => { throw new ApiError(400, message); };
+const taskMissing = 'error.taskNotFound';
+const noteMissing = 'error.noteNotFound';
+const habitMissing = 'error.habitNotFound';
+const sessionMissing = 'error.sessionNotFound';
+const sessionTaskMissing = 'error.sessionTaskNotFound';
+const bad = (key, params) => { throw new ApiError(400, t(key, params)); };
 const pick = (input, key, fallback) => Object.hasOwn(input, key) ? input[key] : fallback;
 
 function found(result, message) {
-  if (!result) throw new ApiError(404, message);
+  if (!result) throw new ApiError(404, t(message));
   return result;
 }
 
 function objectBody(req) {
   const {body} = req;
-  if (!body || typeof body !== 'object' || Array.isArray(body)) bad('أرسل البيانات على شكل كائن JSON.');
+  if (!body || typeof body !== 'object' || Array.isArray(body)) bad('error.bodyObject');
   return body;
 }
 
 function text(value, field, max, {trim = false, required = false} = {}) {
-  if (typeof value !== 'string' || value.includes('\0') || !value.isWellFormed()) bad(`أدخل نصًا صالحًا في حقل «${field}».`);
-  if (value.length > max) bad(`الحد الأقصى لحقل «${field}» هو ${max} حرفًا.`);
+  if (typeof value !== 'string' || value.includes('\0') || !value.isWellFormed()) bad('error.textInvalid', {field: t(field)});
+  if (value.length > max) bad('error.textTooLong', {field: t(field), max});
   const result = trim ? value.trim() : value;
-  if (required && !result.trim()) bad(`حقل «${field}» مطلوب.`);
+  if (required && !result.trim()) bad('error.textRequired', {field: t(field)});
   return result;
 }
 
 function choice(value, options, field) {
-  if (!options.includes(value)) bad(`اختر قيمة من الخيارات المتاحة لحقل «${field}».`);
+  if (!options.includes(value)) bad('error.choice', {field: t(field)});
   return value;
 }
 
 function minutes(value, max, field) {
-  if (!Number.isInteger(value) || value < 1 || value > max) bad(`أدخل عدد دقائق صحيحًا بين 1 و${max} في حقل «${field}».`);
+  if (!Number.isInteger(value) || value < 1 || value > max) bad('error.minutes', {max, field: t(field)});
   return value;
 }
 
 function numericId(value) {
   const id = Number(value);
-  if (!Number.isSafeInteger(id) || id < 1 || String(id) !== value) bad('المعرّف غير صالح.');
+  if (!Number.isSafeInteger(id) || id < 1 || String(id) !== value) bad('error.idInvalid');
   return id;
 }
 
 function sessionId(value) {
-  const id = text(value, 'معرّف الجلسة', 128, {required: true});
-  if (/[\u0000-\u001f\u007f]/u.test(id) || id === '.' || id === '..') bad('معرّف الجلسة غير صالح.');
+  const id = text(value, 'field.sessionId', 128, {required: true});
+  if (/[\u0000-\u001f\u007f]/u.test(id) || id === '.' || id === '..') bad('error.sessionIdInvalid');
   return id;
 }
 
@@ -70,18 +71,18 @@ function isDay(value) {
 }
 
 function day(value, field) {
-  if (!isDay(value)) bad(`أدخل تاريخًا صالحًا بصيغة YYYY-MM-DD في حقل «${field}».`);
+  if (!isDay(value)) bad('error.date', {field: t(field)});
   return value;
 }
 
 function viewDay(req, fallback = localDay()) {
-  const date = req.query.date === undefined ? fallback : day(req.query.date, 'تاريخ العرض');
-  if (date < '0001-01-07') bad('اختر تاريخ عرض يتيح عرض الأيام السبعة.');
+  const date = req.query.date === undefined ? fallback : day(req.query.date, 'field.viewDate');
+  if (date < '0001-01-07') bad('error.viewDateRange');
   return date;
 }
 
 function sessionEnd(value) {
-  const message = 'أدخل وقت انتهاء صالحًا للجلسة مع المنطقة الزمنية.';
+  const message = 'error.sessionEnd';
   if (typeof value !== 'string' || value.length > 29 ||
       !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u.test(value) ||
       !isDay(value.slice(0, 10))) bad(message);
@@ -93,53 +94,53 @@ function sessionEnd(value) {
 }
 
 function taskInput(input, prior) {
-  const title = text(pick(input, 'title', prior?.title), 'عنوان المهمة', 120, {required: true, trim: true});
-  const details = text(pick(input, 'details', prior?.details ?? ''), 'تفاصيل المهمة', 2000);
-  const status = choice(pick(input, 'status', prior?.status ?? 'today'), ['today', 'upcoming', 'done'], 'حالة المهمة');
-  const priority = choice(pick(input, 'priority', prior?.priority ?? 'medium'), ['low', 'medium', 'high'], 'الأولوية');
+  const title = text(pick(input, 'title', prior?.title), 'field.taskTitle', 120, {required: true, trim: true});
+  const details = text(pick(input, 'details', prior?.details ?? ''), 'field.taskDetails', 2000);
+  const status = choice(pick(input, 'status', prior?.status ?? 'today'), ['today', 'upcoming', 'done'], 'field.taskStatus');
+  const priority = choice(pick(input, 'priority', prior?.priority ?? 'medium'), ['low', 'medium', 'high'], 'field.priority');
   const due = pick(input, 'dueDate', prior?.dueDate ?? null);
-  const dueDate = due === null ? null : day(due, 'تاريخ الاستحقاق');
-  const completionDay = Object.hasOwn(input, 'date') ? day(input.date, 'تاريخ الإكمال') : localDay();
+  const dueDate = due === null ? null : day(due, 'field.dueDate');
+  const completionDay = Object.hasOwn(input, 'date') ? day(input.date, 'field.completionDate') : localDay();
   const completedDate = status === 'done' ? prior?.completedDate ?? completionDay : null;
   return {title, details, status, priority, dueDate, completedDate};
 }
 
 function noteInput(input, prior) {
-  let title = text(pick(input, 'title', prior?.title ?? ''), 'عنوان الملاحظة', 120, {trim: true});
-  const body = text(pick(input, 'body', prior?.body ?? ''), 'نص الملاحظة', 12000);
+  let title = text(pick(input, 'title', prior?.title ?? ''), 'field.noteTitle', 120, {trim: true});
+  const body = text(pick(input, 'body', prior?.body ?? ''), 'field.noteBody', 12000);
   if (!title) {
     const firstLine = body.trim().split(/[\r\n]/u, 1)[0];
-    if (!firstLine) bad('اكتب عنوانًا أو محتوى للملاحظة.');
+    if (!firstLine) bad('error.noteContentRequired');
     title = firstLine.slice(0, 120).replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
   }
   const rawTags = pick(input, 'tags', prior?.tags ?? []);
-  if (!Array.isArray(rawTags) || rawTags.length > 125) bad('أرسل الوسوم في قائمة لا تتجاوز 125 وسمًا.');
-  const tags = [...new Set(rawTags.map((value) => text(value, 'الوسم', 250, {required: true, trim: true})))];
+  if (!Array.isArray(rawTags) || rawTags.length > 125) bad('error.tags');
+  const tags = [...new Set(rawTags.map((value) => text(value, 'field.tag', 250, {required: true, trim: true})))];
   return {title, body, tags};
 }
 
 function habitInput(input, prior) {
   return {
-    name: text(pick(input, 'name', prior?.name), 'اسم العادة', 100, {required: true, trim: true}),
-    description: text(pick(input, 'description', prior?.description ?? ''), 'وصف العادة', 1000),
+    name: text(pick(input, 'name', prior?.name), 'field.habitName', 100, {required: true, trim: true}),
+    description: text(pick(input, 'description', prior?.description ?? ''), 'field.habitDescription', 1000),
   };
 }
 
-const sessionLabel = (value) => text(value, 'اسم الجلسة', 120, {trim: true});
+const sessionLabel = (value) => text(value, 'field.sessionLabel', 120, {trim: true});
 
 function taskReference(value) {
   if (value === null) return null;
-  if (!Number.isSafeInteger(value) || value < 1) bad('أرسل معرّف مهمة صالحًا أو اتركه فارغًا.');
+  if (!Number.isSafeInteger(value) || value < 1) bad('error.taskReference');
   return value;
 }
 
 function sessionInput(input) {
-  const kind = choice(input.kind, ['focus', 'break'], 'نوع الجلسة');
+  const kind = choice(input.kind, ['focus', 'break'], 'field.sessionKind');
   return {
     id: sessionId(input.id),
     kind,
-    minutes: minutes(input.minutes, kind === 'focus' ? 180 : 60, 'مدة الجلسة'),
-    date: day(input.date, 'تاريخ الجلسة'),
+    minutes: minutes(input.minutes, kind === 'focus' ? 180 : 60, 'field.sessionMinutes'),
+    date: day(input.date, 'field.sessionDate'),
     endedAt: sessionEnd(input.endedAt),
     label: sessionLabel(pick(input, 'label', '')),
     taskId: Object.hasOwn(input, 'taskId') ? taskReference(input.taskId) : null,
@@ -150,7 +151,6 @@ const DEFAULT_PASSCODE = '1234';
 const MIN_CLOUD_PASSCODE = 8;
 const LOGIN_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60_000;
-const tooManyLogins = 'محاولات دخول كثيرة فاشلة. انتظر قليلًا ثم حاول مرة أخرى.';
 
 export function resolvePasscode() {
   const envCode = process.env.LIFE_OS_PASSCODE ?? process.env.APP_PASSCODE;
@@ -167,10 +167,10 @@ export function assertPasscodePolicy(cloud = process.env.CLOUD_DEPLOY === '1') {
   if (!cloud) return;
   const passcode = resolvePasscode();
   if (passcode === DEFAULT_PASSCODE) {
-    throw new Error('CLOUD_DEPLOY=1 يتطلب ضبط LIFE_OS_PASSCODE برمز خاص؛ الرمز الافتراضي 1234 مرفوض.');
+    throw new Error(translate('ar', 'boot.cloudPasscode'));
   }
   if (passcode.length < MIN_CLOUD_PASSCODE) {
-    throw new Error(`CLOUD_DEPLOY=1 يتطلب رمز دخول من ${MIN_CLOUD_PASSCODE} أحرف على الأقل.`);
+    throw new Error(translate('ar', 'boot.cloudPasscodeLength', {min: MIN_CLOUD_PASSCODE}));
   }
 }
 
@@ -226,8 +226,9 @@ export function createApiRouter(store, options = {}) {
   const failures = new Map();
 
   const blocked = (res, until) => {
-    res.set('Retry-After', String(Math.max(1, Math.ceil((until - Date.now()) / 1000))));
-    throw new ApiError(429, tooManyLogins);
+    const seconds = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+    res.set('Retry-After', String(seconds));
+    throw new ApiError(429, t('error.tooMany', {seconds}));
   };
 
   router.use((_req, res, next) => {
@@ -257,14 +258,14 @@ export function createApiRouter(store, options = {}) {
     }
 
     const body = objectBody(req);
-    const inputCode = text(body.passcode, 'رمز الدخول', 128, {required: true});
+    const inputCode = text(body.passcode, 'field.passcode', 128, {required: true});
     if (!equalSecret(inputCode, passcode)) {
       const record = failures.get(client) ?? {count: 0, firstAt: nowMs};
       record.count += 1;
       if (record.count >= maxAttempts) record.blockedUntil = nowMs + windowMs;
       failures.set(client, record);
       if (record.blockedUntil) blocked(res, record.blockedUntil);
-      throw new ApiError(401, 'رمز الدخول غير صحيح.');
+      throw new ApiError(401, t('error.passcodeWrong'));
     }
     failures.delete(client);
     const token = createToken(passcode);
@@ -284,7 +285,7 @@ export function createApiRouter(store, options = {}) {
     }
     const token = extractToken(req);
     if (!verifyToken(token, passcode)) {
-      throw new ApiError(401, 'يلزم إدخال رمز الدخول للوصول إلى البيانات.');
+      throw new ApiError(401, t('error.authRequired'));
     }
     next();
   });
@@ -327,10 +328,10 @@ export function createApiRouter(store, options = {}) {
     try {
       result = store.restoreBackup(req.params.name);
     } catch (error) {
-      if (error instanceof InvalidBackupError) bad(error.message);
+      if (error instanceof InvalidBackupError) throw new ApiError(400, error.message);
       throw error;
     }
-    res.json(found(result, 'النسخة الاحتياطية غير موجودة.'));
+    res.json(found(result, 'error.backupNotFound'));
   });
 
   const remove = (parseId, deleteRow, missing) => (req, res) => {
@@ -348,7 +349,7 @@ export function createApiRouter(store, options = {}) {
   router.delete('/tasks/:id', remove(numericId, store.deleteTask, taskMissing));
 
   router.get('/notes', (req, res) => {
-    const q = req.query.q === undefined ? '' : text(req.query.q, 'البحث', 250, {trim: true});
+    const q = req.query.q === undefined ? '' : text(req.query.q, 'field.search', 250, {trim: true});
     res.json(store.listNotes(q));
   });
   router.post('/notes', (req, res) => res.status(201).json(store.createNote(noteInput(objectBody(req)))));
@@ -369,12 +370,12 @@ export function createApiRouter(store, options = {}) {
   router.delete('/habits/:id', remove(numericId, store.deleteHabit, habitMissing));
   router.put('/habits/:id/completions/:date', (req, res) => {
     const id = numericId(req.params.id);
-    const date = day(req.params.date, 'تاريخ تسجيل العادة');
+    const date = day(req.params.date, 'field.habitDate');
     const today = localDay();
     const asOf = viewDay(req, today);
-    if (date > asOf || date > today) bad('لا يمكنك تسجيل عادة في يوم مستقبلي.');
+    if (date > asOf || date > today) bad('error.futureHabit');
     const {done} = objectBody(req);
-    if (typeof done !== 'boolean') bad('حدّد ما إذا كانت العادة مكتملة أم لا.');
+    if (typeof done !== 'boolean') bad('error.habitDoneRequired');
     res.json(found(store.setCompletion(id, date, done, asOf), habitMissing));
   });
 
@@ -399,17 +400,17 @@ export function createApiRouter(store, options = {}) {
     const input = objectBody(req);
     const settings = store.getTimerSettings();
     res.json(store.updateTimerSettings({
-      focusMinutes: minutes(pick(input, 'focusMinutes', settings.focusMinutes), 180, 'مدة التركيز'),
-      breakMinutes: minutes(pick(input, 'breakMinutes', settings.breakMinutes), 60, 'مدة الاستراحة'),
+      focusMinutes: minutes(pick(input, 'focusMinutes', settings.focusMinutes), 180, 'field.focusMinutes'),
+      breakMinutes: minutes(pick(input, 'breakMinutes', settings.breakMinutes), 60, 'field.breakMinutes'),
     }));
   });
 
-  router.use((_req, res) => res.status(404).json({error: 'العنوان المطلوب غير موجود.'}));
+  router.use((_req, res) => res.status(404).json({error: t('error.routeNotFound')}));
   router.use((error, _req, res, next) => {
     if (res.headersSent) return next(error);
     if (error instanceof ApiError) return res.status(error.status).json({error: error.message});
-    if (error instanceof URIError && error.status === 400) return res.status(400).json({error: 'العنوان المطلوب غير صالح.'});
-    return res.status(500).json({error: 'تعذّر إتمام الطلب. حاول مرة أخرى.'});
+    if (error instanceof URIError && error.status === 400) return res.status(400).json({error: t('error.routeInvalid')});
+    return res.status(500).json({error: t('error.generic')});
   });
   return router;
 }

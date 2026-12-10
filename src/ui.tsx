@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {Check, LoaderCircle, X, type LucideIcon} from 'lucide-react';
 import {errorText} from './feedback';
+import {useT} from './i18n/provider';
 import {useNotices} from './notices';
 
 export function Empty({icon: Icon, title, text, action}: {icon: LucideIcon; title: string; text: string; action?: ReactNode}) {
@@ -12,6 +13,7 @@ export function SectionTitle({title, action}: {title: string; action?: ReactNode
 }
 
 export function Modal({title, onClose, children, tone}: {title: string; onClose: () => void; children: ReactNode; tone?: 'danger'}) {
+  const {t} = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const startedOnBackdrop = useRef(false);
   const id = useId();
@@ -48,7 +50,7 @@ export function Modal({title, onClose, children, tone}: {title: string; onClose:
     }}
   >
     <div className="modal-inner">
-      <header className="modal-header flex items-center justify-between gap-4"><h2 id={id}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="إغلاق"><X size={19}/></button></header>
+      <header className="modal-header flex items-center justify-between gap-4"><h2 id={id}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label={t('common.close')}><X size={19}/></button></header>
       {children}
     </div>
   </dialog>;
@@ -56,6 +58,7 @@ export function Modal({title, onClose, children, tone}: {title: string; onClose:
 
 export function useSubmit(onDone?: () => void) {
   const {notify} = useNotices();
+  const {locale} = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
@@ -69,7 +72,7 @@ export function useSubmit(onDone?: () => void) {
       if (success) notify('success', success);
       onDone?.();
     } catch (raised) {
-      setError(errorText(raised, 'تعذّر حفظ التغيير. حاول مرة أخرى.'));
+      setError(errorText(raised, 'error.save', locale));
     } finally {
       running.current = false; setBusy(false);
     }
@@ -85,12 +88,13 @@ export function SubmitButton({busy, children, danger, disabled}: {busy: boolean;
 export function FormError({error}: {error: string}) { return error ? <p className="form-error" role="alert">{error}</p> : null; }
 
 export function ConfirmDelete({name, onClose, onDelete, success}: {name: string; onClose: () => void; onDelete: () => Promise<unknown>; success?: string}) {
+  const {t} = useT();
   const submit = useSubmit(onClose);
-  return <Modal title="حذف العنصر؟" tone="danger" onClose={() => {if (!submit.busy) onClose();}}>
+  return <Modal title={t('ui.deleteTitle')} tone="danger" onClose={() => {if (!submit.busy) onClose();}}>
     <form onSubmit={(event) => {event.preventDefault(); void submit.run(onDelete, success);}} className="form-stack">
-      <p className="muted break-words">سيُحذف «{name}» نهائيًا.</p>
+      <p className="muted break-words">{t('ui.deleteBody', {name})}</p>
       <FormError error={submit.error}/>
-      <div className="form-actions"><SubmitButton busy={submit.busy} danger>حذف</SubmitButton><button type="button" className="button secondary" disabled={submit.busy} onClick={onClose}>إلغاء</button></div>
+      <div className="form-actions"><SubmitButton busy={submit.busy} danger>{t('common.delete')}</SubmitButton><button type="button" className="button secondary" disabled={submit.busy} onClick={onClose}>{t('common.cancel')}</button></div>
     </form>
   </Modal>;
 }

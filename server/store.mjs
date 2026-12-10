@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {closeSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import initSqlJs from 'sql.js';
+import {t} from './i18n.mjs';
 
 const schema = `
   CREATE TABLE tasks (
@@ -198,7 +199,7 @@ export async function openStore(filePath) {
     const {user_version: version} = first('PRAGMA user_version');
     if (version === 0) mutate(() => db.run(schema), true);
     else if (version === 1) mutate(() => db.run(schemaV1ToV2), true);
-    else if (version !== 2) throw new Error('Unsupported database schema version');
+    else if (version !== 2) throw new Error(t('error.schemaVersion'));
     if (missingIndexes()) mutate(() => db.run(indexes), true);
   }
 
@@ -228,7 +229,7 @@ export async function openStore(filePath) {
 
   function backupPath(name) {
     if (typeof name !== 'string' || (!dailyBackup.test(name) && !safetyBackup.test(name))) {
-      throw new InvalidBackupError('اسم النسخة الاحتياطية غير صالح.');
+      throw new InvalidBackupError(t('error.backupNameInvalid'));
     }
     return join(backupDir, name);
   }
@@ -238,21 +239,21 @@ export async function openStore(filePath) {
     try {
       copy = new SQL.Database(bytes);
     } catch {
-      throw new InvalidBackupError('الملف المحدد ليس قاعدة بيانات SQLite صالحة.');
+      throw new InvalidBackupError(t('error.backupNotSqlite'));
     }
     try {
       const integrity = copy.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
-      if (integrity !== 'ok') throw new InvalidBackupError('النسخة الاحتياطية تالفة ولا يمكن استعادتها.');
+      if (integrity !== 'ok') throw new InvalidBackupError(t('error.backupCorrupt'));
       const version = copy.exec('PRAGMA user_version')[0]?.values?.[0]?.[0];
-      if (version !== 1 && version !== 2) throw new InvalidBackupError('إصدار قاعدة البيانات في هذه النسخة غير مدعوم.');
+      if (version !== 1 && version !== 2) throw new InvalidBackupError(t('error.backupVersionUnsupported'));
       const tables = new Set((copy.exec("SELECT name FROM sqlite_master WHERE type = 'table'")[0]?.values ?? []).map(([name]) => name));
       for (const table of ['tasks', 'notes', 'habits', 'habit_completions', 'sessions', 'timer_settings']) {
-        if (!tables.has(table)) throw new InvalidBackupError('النسخة الاحتياطية لا تحتوي بنية قاعدة البيانات المتوقعة.');
+        if (!tables.has(table)) throw new InvalidBackupError(t('error.backupSchema'));
       }
       return version;
     } catch (error) {
       if (error instanceof InvalidBackupError) throw error;
-      throw new InvalidBackupError('الملف المحدد ليس قاعدة بيانات SQLite صالحة.');
+      throw new InvalidBackupError(t('error.backupNotSqlite'));
     } finally {
       copy.close();
     }
@@ -442,7 +443,7 @@ export async function openStore(filePath) {
     importBackup(rawPayload, asOf) {
       const source = rawPayload?.data && typeof rawPayload.data === 'object' ? rawPayload.data : rawPayload;
       if (!source || typeof source !== 'object') {
-        throw new Error('صيغة ملف النسخة الاحتياطية غير صالحة.');
+        throw new Error(t('error.backupFormat'));
       }
 
       const tasks = Array.isArray(source.tasks) ? source.tasks : [];
@@ -517,7 +518,7 @@ export async function openStore(filePath) {
           const updatedAt = String(note?.updatedAt || createdAt);
           db.run(
             'INSERT INTO notes (title, body, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-            [title || 'بدون عنوان', body, JSON.stringify(tags), createdAt, updatedAt]
+            [title || t('fallback.untitled'), body, JSON.stringify(tags), createdAt, updatedAt]
           );
         }
 

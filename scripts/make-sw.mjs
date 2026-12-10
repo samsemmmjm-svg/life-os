@@ -4,7 +4,7 @@ import {readFile, readdir, writeFile} from 'node:fs/promises';
 const dist = new URL('../dist/', import.meta.url);
 const template = await readFile(new URL('./service-worker.js', import.meta.url), 'utf8');
 const assets = (await readdir(new URL('assets/', dist))).sort().map((file) => `assets/${file}`);
-const files = ['index.html', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', ...assets];
+const files = ['index.html', 'lang-boot.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', ...assets];
 const hash = createHash('sha256').update(template);
 for (const file of files) hash.update(await readFile(new URL(file, dist)));
 const version = hash.digest('hex').slice(0, 14);

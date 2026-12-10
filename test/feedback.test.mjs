@@ -21,36 +21,46 @@ test('notice queue keeps the newest two and de-duplicates by id', {skip}, async 
   assert.deepEqual(dropNotice(two, 'missing'), two);
 });
 
-test('error text keeps server wording and explains throttling', {skip}, async () => {
+test('error text keeps server wording and localises the fallback', {skip}, async () => {
   const {errorText, retryText} = await import('../src/feedback.ts');
 
-  assert.equal(errorText({message: 'رمز الدخول غير صحيح.', status: 401}), 'رمز الدخول غير صحيح.');
-  assert.equal(errorText(new Error('انقطع الاتصال')), 'انقطع الاتصال');
-  assert.equal(errorText({message: '   '}, 'بديل'), 'بديل');
-  assert.equal(errorText(null, 'بديل'), 'بديل');
-  assert.equal(errorText(undefined, 'بديل'), 'بديل');
+  // The API answers in the UI language, so its message always wins.
+  assert.equal(errorText({message: 'رمز الدخول غير صحيح.', status: 401}, 'error.save', 'ar'), 'رمز الدخول غير صحيح.');
+  assert.equal(errorText(new Error('Incorrect passcode.'), 'error.save', 'en'), 'Incorrect passcode.');
+  assert.match(errorText({message: 'Too many failed attempts. Wait 42 seconds.'}, 'error.save', 'en'), /42/);
 
-  assert.equal(errorText({message: 'محاولات كثيرة', status: 429, retryAfter: 42}), retryText(42));
-  assert.match(retryText(42), /٤٢|42/u);
-  assert.match(retryText(0), /١|1/u);
-  assert.match(errorText({status: 429, retryAfter: 0}), /انتظر/u);
-  assert.match(errorText({status: 429, retryAfter: '9'}), /٩|9/u);
+  assert.equal(errorText({message: '   '}, 'error.save', 'ar'), 'تعذّر حفظ التغيير. حاول مرة أخرى.');
+  assert.equal(errorText(null, 'error.save', 'en'), 'The change could not be saved. Try again.');
+  assert.equal(errorText(undefined, 'error.generic', 'fr'), 'La requête n’a pas pu aboutir. Réessayez.');
+
+  // Throttling without a server message still explains the wait.
+  assert.equal(errorText({status: 429, retryAfter: 42}, 'error.save', 'en'), retryText(42, 'en'));
+  assert.match(errorText({status: 429, retryAfter: 42}, 'error.save', 'fr'), /42/);
+  assert.match(errorText({status: 429, retryAfter: '9'}, 'error.save', 'en'), /9/);
+  assert.match(errorText({status: 429}, 'error.save', 'en'), /Too many attempts/u);
+  assert.match(errorText({status: 429}, 'error.save', 'fr'), /Trop de tentatives/u);
 });
 
-test('success wording stays consistent per entity and action', {skip}, async () => {
+test('success wording stays consistent per entity, action and language', {skip}, async () => {
   const {savedText, taskToggleText, habitToggleText} = await import('../src/feedback.ts');
 
-  assert.equal(savedText('task', 'created'), 'أُضيفت المهمة.');
-  assert.equal(savedText('task', 'updated'), 'حُدّثت المهمة.');
-  assert.equal(savedText('task', 'deleted'), 'حُذفت المهمة.');
-  assert.equal(savedText('note', 'created'), 'أُضيفت الملاحظة.');
-  assert.equal(savedText('habit', 'deleted'), 'حُذفت العادة.');
-  assert.equal(savedText('session', 'created'), 'حُفظت الجلسة.');
-  assert.equal(savedText('session', 'deleted'), 'حُذفت الجلسة.');
-  assert.equal(savedText('settings', 'updated'), 'حُفظت الإعدادات.');
+  assert.equal(savedText('task', 'created', 'ar'), 'أُضيفت المهمة.');
+  assert.equal(savedText('task', 'updated', 'ar'), 'حُدّثت المهمة.');
+  assert.equal(savedText('task', 'deleted', 'ar'), 'حُذفت المهمة.');
+  assert.equal(savedText('note', 'created', 'ar'), 'أُضيفت الملاحظة.');
+  assert.equal(savedText('habit', 'deleted', 'ar'), 'حُذفت العادة.');
+  assert.equal(savedText('session', 'created', 'ar'), 'حُفظت الجلسة.');
+  assert.equal(savedText('session', 'deleted', 'ar'), 'حُذفت الجلسة.');
+  assert.equal(savedText('settings', 'updated', 'ar'), 'حُفظت الإعدادات.');
 
-  assert.equal(taskToggleText(true), 'أُنجزت المهمة.');
-  assert.equal(taskToggleText(false), 'أُعيدت المهمة إلى قائمتها.');
-  assert.equal(habitToggleText(true), 'سُجّلت العادة لليوم.');
-  assert.equal(habitToggleText(false), 'أُلغي تسجيل العادة.');
+  assert.equal(savedText('task', 'created', 'en'), 'Task added.');
+  assert.equal(savedText('session', 'deleted', 'fr'), 'Session supprimée.');
+  assert.equal(savedText('settings', 'updated', 'fr'), 'Réglages enregistrés.');
+
+  assert.equal(taskToggleText(true, 'ar'), 'أُنجزت المهمة.');
+  assert.equal(taskToggleText(false, 'ar'), 'أُعيدت المهمة إلى قائمتها.');
+  assert.equal(habitToggleText(true, 'ar'), 'سُجّلت العادة لليوم.');
+  assert.equal(habitToggleText(false, 'ar'), 'أُلغي تسجيل العادة.');
+  assert.equal(taskToggleText(true, 'en'), 'Task completed.');
+  assert.equal(habitToggleText(false, 'fr'), 'Validation de l’habitude annulée.');
 });

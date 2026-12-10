@@ -8,6 +8,7 @@ import test from 'node:test';
 import express from 'express';
 import initSqlJs from 'sql.js';
 import {assertPasscodePolicy, createApiRouter} from '../server/api.mjs';
+import {withLocale} from '../server/i18n.mjs';
 import {openStore} from '../server/store.mjs';
 
 async function fixture(t, routerOptions = {}) {
@@ -18,6 +19,8 @@ async function fixture(t, routerOptions = {}) {
   async function start() {
     store = await openStore(path);
     const app = express();
+    // Same order as server/index.mjs: locale first, then the JSON body parser.
+    app.use(withLocale);
     app.use('/api', express.json({limit: '128kb'}), createApiRouter(store, routerOptions));
     // Body parsing happens before the router, as it does in server/index.mjs.
     app.use((error, _req, res, next) => {
@@ -52,14 +55,15 @@ async function fixture(t, routerOptions = {}) {
   });
   await start();
 
-  async function request(endpoint, {method = 'GET', status = 200, body, raw, auth = true} = {}) {
+  async function request(endpoint, {method = 'GET', status = 200, body, raw, auth = true, lang} = {}) {
     const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body));
     const authorization = auth === false ? {} : {Authorization: `Bearer ${auth === true ? token : auth}`};
+    const language = lang ? {'Accept-Language': lang} : {};
     const response = await fetch(base + endpoint, {
       method,
       ...(payload === undefined
-        ? {headers: authorization}
-        : {headers: {'Content-Type': 'application/json', ...authorization}, body: payload}),
+        ? {headers: {...authorization, ...language}}
+        : {headers: {'Content-Type': 'application/json', ...authorization, ...language}, body: payload}),
       signal: AbortSignal.timeout(5000),
     });
     const result = await response.text();
@@ -591,4 +595,29 @@ test('backup endpoints stay behind the passcode gate', async (t) => {
   assertArabicError(await request('/backups', {status: 401, auth: false}));
   assertArabicError(await request('/backups/life-2026-12-10.sqlite/restore', {method: 'POST', status: 401, body: {}, auth: false}));
   assert.deepEqual(await request('/backups/limits'), {daily: 7, safety: 2});
+});
+
+test('API messages follow Accept-Language without changing the defaults', async (t) => {
+  const {request} = await fixture(t);
+
+  // No header (or an unsupported one) keeps Arabic, which is the product default.
+  assert.match((await request('/tasks/999', {method: 'PATCH', status: 404, body: {title: 'x'}})).error, /المهمة غير موجودة/u);
+  assert.match((await request('/tasks/999', {method: 'PATCH', status: 404, body: {title: 'x'}, lang: 'de-DE'})).error, /المهمة غير موجودة/u);
+
+  assert.match((await request('/tasks/999', {method: 'PATCH', status: 404, body: {title: 'x'}, lang: 'en'})).error, /^Task not found\.$/u);
+  assert.match((await request('/tasks/999', {method: 'PATCH', status: 404, body: {title: 'x'}, lang: 'en-US,en;q=0.9'})).error, /^Task not found\.$/u);
+  assert.match((await request('/tasks/999', {method: 'PATCH', status: 404, body: {title: 'x'}, lang: 'fr'})).error, /^Tâche introuvable\.$/u);
+  assert.match((await request('/notes/999', {method: 'PATCH', status: 404, body: {title: 'x'}, lang: 'fr-FR'})).error, /Note introuvable/u);
+
+  // Field labels are translated inside parameterised validation messages.
+  const missingTitle = await request('/tasks', {method: 'POST', status: 400, body: {}, lang: 'en'});
+  assert.match(missingTitle.error, /task title/u);
+  assert.doesNotMatch(missingTitle.error, /[\u0600-\u06FF]/u);
+  const frenchField = await request('/tasks', {method: 'POST', status: 400, body: {title: 'ok', status: 'nope'}, lang: 'fr'});
+  assert.match(frenchField.error, /statut de la tâche/u);
+  assert.doesNotMatch(frenchField.error, /[\u0600-\u06FF]/u);
+
+  // Auth errors are localised too.
+  assert.match((await request('/backups/limits', {status: 401, auth: false, lang: 'fr'})).error, /code d’accès/u);
+  assert.match((await request('/backups/limits', {status: 401, auth: false, lang: 'en'})).error, /passcode/u);
 });

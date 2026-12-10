@@ -1,4 +1,5 @@
 import {type Session, type Task} from './api';
+import {translate, type Locale} from './i18n/index.ts';
 import {shiftDay} from './time';
 
 export const weekLength = 7;
@@ -23,7 +24,7 @@ export type WeekStats = {
  * Aggregates the seven days ending on `end` (inclusive) from the sessions and
  * tasks already stored in SQLite, so the summary never drifts from the data.
  */
-export function weekStats(sessions: Session[], tasks: Task[], end: string): WeekStats {
+export function weekStats(sessions: Session[], tasks: Task[], end: string, locale: Locale): WeekStats {
   const start = shiftDay(end, -(weekLength - 1));
   const days: DayStat[] = Array.from({length: weekLength}, (_, index) => ({
     date: shiftDay(start, index), focusMinutes: 0, focusSessions: 0, breakMinutes: 0, tasksDone: 0,
@@ -57,7 +58,7 @@ export function weekStats(sessions: Session[], tasks: Task[], end: string): Week
       continue;
     }
     const entry = perTask.get(session.taskId) ?? {
-      taskId: session.taskId, title: titles.get(session.taskId) ?? 'مهمة محذوفة', minutes: 0, sessions: 0,
+      taskId: session.taskId, title: titles.get(session.taskId) ?? translate(locale, 'focus.deletedTask'), minutes: 0, sessions: 0,
     };
     entry.minutes += session.minutes;
     entry.sessions += 1;

@@ -1,6 +1,7 @@
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {CheckCircle2, CircleAlert, X} from 'lucide-react';
 import {addNotice, dropNotice, type Notice, type NoticeTone} from './feedback';
+import {useT} from './i18n/provider';
 
 type NoticesValue = {
   items: Notice[];
@@ -48,8 +49,9 @@ export const useNotices = () => useContext(NoticesContext);
 /** Single application-wide notice area: one success at a time, errors first. */
 export function NoticeList() {
   const {items, dismiss} = useNotices();
+  const {t} = useT();
   if (!items.length) return null;
-  return <div className="notice-list" role="region" aria-label="تنبيهات التطبيق">
+  return <div className="notice-list" role="region" aria-label={t('notice.region')}>
     {items.map((notice) => <div
       key={notice.id}
       className={`notice ${notice.tone === 'success' ? 'success' : ''}`}
@@ -58,7 +60,7 @@ export function NoticeList() {
     >
       {notice.tone === 'success' ? <CheckCircle2 size={19}/> : <CircleAlert size={19}/>}
       <span>{notice.text}</span>
-      <button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={() => dismiss(notice.id)}><X size={17}/></button>
+      <button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={() => dismiss(notice.id)}><X size={17}/></button>
     </div>)}
   </div>;
 }
