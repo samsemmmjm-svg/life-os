@@ -1,3 +1,5 @@
+import type {Locale} from './i18n/index.ts';
+
 export const dayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 export const dateOnly = (value: string) => new Date(`${value}T12:00:00`);
 export function shiftDay(value: string, offset: number) {
@@ -5,16 +7,42 @@ export function shiftDay(value: string, offset: number) {
   date.setDate(date.getDate() + offset);
   return dayKey(date);
 }
-const full = new Intl.DateTimeFormat('ar', {weekday: 'long', month: 'long', day: 'numeric'});
-const short = new Intl.DateTimeFormat('ar', {month: 'short', day: 'numeric'});
-const week = new Intl.DateTimeFormat('ar', {weekday: 'short'});
-const clock = new Intl.DateTimeFormat('ar', {hour: 'numeric', minute: '2-digit'});
-const number = new Intl.NumberFormat('ar');
-export const fullDay = (value: string) => full.format(dateOnly(value));
-export const shortDay = (value: string) => short.format(dateOnly(value));
-export const weekday = (value: string) => week.format(dateOnly(value));
-export const formatClock = (value: string) => clock.format(new Date(value));
-export const numeral = (value: number) => number.format(value);
+
+// One Intl instance per locale, built on demand: switching language must never
+// show dates or numbers formatted for the previous one.
+type Formats = {
+  full: Intl.DateTimeFormat;
+  short: Intl.DateTimeFormat;
+  week: Intl.DateTimeFormat;
+  clock: Intl.DateTimeFormat;
+  moment: Intl.DateTimeFormat;
+  number: Intl.NumberFormat;
+};
+
+const cache = new Map<Locale, Formats>();
+
+function formats(locale: Locale): Formats {
+  const cached = cache.get(locale);
+  if (cached) return cached;
+  const built: Formats = {
+    full: new Intl.DateTimeFormat(locale, {weekday: 'long', month: 'long', day: 'numeric'}),
+    short: new Intl.DateTimeFormat(locale, {month: 'short', day: 'numeric'}),
+    week: new Intl.DateTimeFormat(locale, {weekday: 'short'}),
+    clock: new Intl.DateTimeFormat(locale, {hour: 'numeric', minute: '2-digit'}),
+    moment: new Intl.DateTimeFormat(locale, {dateStyle: 'short', timeStyle: 'short'}),
+    number: new Intl.NumberFormat(locale),
+  };
+  cache.set(locale, built);
+  return built;
+}
+
+export const fullDay = (value: string, locale: Locale) => formats(locale).full.format(dateOnly(value));
+export const shortDay = (value: string, locale: Locale) => formats(locale).short.format(dateOnly(value));
+export const weekday = (value: string, locale: Locale) => formats(locale).week.format(dateOnly(value));
+export const formatClock = (value: string, locale: Locale) => formats(locale).clock.format(new Date(value));
+export const formatMoment = (value: string, locale: Locale) => formats(locale).moment.format(new Date(value));
+export const numeral = (value: number, locale: Locale) => formats(locale).number.format(value);
+
 export const timerClock = (milliseconds: number) => {
   const seconds = Math.ceil(milliseconds / 1000);
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;

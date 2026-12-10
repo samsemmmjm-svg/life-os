@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, ApiError, kindName, type Session, type SessionKind} from './api';
+import type {Key} from './i18n';
 import {dayKey} from './time';
 
 const timerKey = 'masar.timer.v1';
@@ -44,7 +45,7 @@ export function usePomodoro(onSaved: (session: Session) => void) {
   const [pending, setPending] = useState(() => read<Session[]>(queueKey, []));
   const [saveError, setSaveError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [alert, setAlert] = useState('');
+  const [alert, setAlert] = useState<Key | ''>('');
   const [stuckId, setStuckId] = useState<string | null>(null);
   const attempts = useRef<Record<string, {count: number; permanent: boolean}>>(read(attemptsKey, {}));
   const remember = useCallback((next: State) => { write(timerKey, next); setState(next); }, []);
@@ -99,7 +100,7 @@ export function usePomodoro(onSaved: (session: Session) => void) {
       write(queueKey, next); return next;
     });
     remember({...state, remaining: 0, deadline: null, id: null});
-    setAlert(state.kind === 'focus' ? 'انتهت جلسة التركيز. حان وقت الاستراحة.' : 'انتهت الاستراحة. يمكنك بدء جلسة جديدة.');
+    setAlert(state.kind === 'focus' ? 'focus.alertFocus' : 'focus.alertBreak');
     if (now - ended.getTime() < 20_000) chime();
   }, [now, remember, state]);
   const remaining = state.deadline === null ? state.remaining : Math.max(0, state.deadline - now);

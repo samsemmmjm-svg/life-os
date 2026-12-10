@@ -1,9 +1,9 @@
 // Pure helpers for user feedback so wording and error mapping stay consistent
 // and testable without a DOM (see test/feedback.test.mjs).
+import {translate, type Key, type Locale} from './i18n/index.ts';
+
 export type NoticeTone = 'success' | 'error';
 export type Notice = {id: string; tone: NoticeTone; text: string};
-
-const numbers = new Intl.NumberFormat('ar');
 
 export const noticeLimit = 2;
 
@@ -14,34 +14,42 @@ export function addNotice(list: Notice[], notice: Notice): Notice[] {
 
 export const dropNotice = (list: Notice[], id: string): Notice[] => list.filter((item) => item.id !== id);
 
-export const retryText = (seconds: number): string =>
-  `محاولات كثيرة. أعد المحاولة بعد ${numbers.format(Math.max(1, Math.ceil(seconds)))} ثانية.`;
+export const retryText = (seconds: number, locale: Locale): string =>
+  translate(locale, 'error.retryAfter', {seconds: new Intl.NumberFormat(locale).format(Math.max(1, Math.ceil(seconds)))});
 
 type Failure = {message?: unknown; status?: unknown; retryAfter?: unknown};
 
-/** Keeps server wording, but turns throttling into an actionable wait time. */
-export function errorText(error: unknown, fallback = 'تعذّر إتمام الطلب. حاول مرة أخرى.'): string {
+/**
+ * Server messages arrive already localised (the API answers in the UI language),
+ * so they win. The fallback covers client-side failures such as a dead server.
+ */
+export function errorText(error: unknown, fallback: Key, locale: Locale): string {
   const failure = (error ?? {}) as Failure;
+  const message = typeof failure.message === 'string' ? failure.message.trim() : '';
+  if (message) return message;
   if (failure.status === 429) {
     const seconds = Number(failure.retryAfter);
-    return Number.isFinite(seconds) && seconds > 0 ? retryText(seconds) : 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.';
+    return Number.isFinite(seconds) && seconds > 0 ? retryText(seconds, locale) : translate(locale, 'error.tooMany');
   }
-  return typeof failure.message === 'string' && failure.message.trim() ? failure.message : fallback;
+  return translate(locale, fallback);
 }
 
 export type Entity = 'task' | 'note' | 'habit' | 'session' | 'settings';
-const names: Record<Entity, string> = {task: 'المهمة', note: 'الملاحظة', habit: 'العادة', session: 'الجلسة', settings: 'الإعدادات'};
+export type Action = 'created' | 'updated' | 'deleted';
 
-export function savedText(entity: Entity, action: 'created' | 'updated' | 'deleted'): string {
-  if (entity === 'settings') return 'حُفظت الإعدادات.';
-  if (entity === 'session') return action === 'deleted' ? 'حُذفت الجلسة.' : 'حُفظت الجلسة.';
-  if (action === 'created') return `أُضيفت ${names[entity]}.`;
-  if (action === 'deleted') return `حُذفت ${names[entity]}.`;
-  return `حُدّثت ${names[entity]}.`;
-}
+const savedKeys: Record<Entity, Record<Action, Key>> = {
+  task: {'created': 'saved.task.created', 'updated': 'saved.task.updated', 'deleted': 'saved.task.deleted'},
+  note: {'created': 'saved.note.created', 'updated': 'saved.note.updated', 'deleted': 'saved.note.deleted'},
+  habit: {'created': 'saved.habit.created', 'updated': 'saved.habit.updated', 'deleted': 'saved.habit.deleted'},
+  session: {'created': 'saved.session.created', 'updated': 'saved.session.updated', 'deleted': 'saved.session.deleted'},
+  settings: {'created': 'saved.settings.updated', 'updated': 'saved.settings.updated', 'deleted': 'saved.settings.updated'},
+};
 
-export const taskToggleText = (completed: boolean): string =>
-  completed ? 'أُنجزت المهمة.' : 'أُعيدت المهمة إلى قائمتها.';
+export const savedText = (entity: Entity, action: Action, locale: Locale): string =>
+  translate(locale, savedKeys[entity][action]);
 
-export const habitToggleText = (done: boolean): string =>
-  done ? 'سُجّلت العادة لليوم.' : 'أُلغي تسجيل العادة.';
+export const taskToggleText = (completed: boolean, locale: Locale): string =>
+  translate(locale, completed ? 'toggle.task.done' : 'toggle.task.reopened');
+
+export const habitToggleText = (done: boolean, locale: Locale): string =>
+  translate(locale, done ? 'toggle.habit.done' : 'toggle.habit.undone');

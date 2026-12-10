@@ -1,65 +1,69 @@
 import {ArrowLeft, CalendarDays, Check, ClipboardList, NotebookPen, Plus, Sprout, Timer} from 'lucide-react';
 import {type Data, type Task} from './api';
 import {habitToggleText} from './feedback';
+import {useT} from './i18n/provider';
 import {weekStats} from './stats';
 import {fullDay, numeral, weekday} from './time';
 import {orderTasks, TaskRow} from './Tasks';
 import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
 
 function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onToggle: () => Promise<unknown>}) {
+  const {t, locale} = useT();
   const submit = useSubmit();
-  return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done))} label={`${done ? 'إلغاء إنجاز' : 'تسجيل'} ${name}`}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
+  const action = `${done ? t('dash.undoHabit') : t('dash.markHabit')} ${name}`;
+  return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done, locale))} label={action}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
 }
 
 export function Dashboard({date, data, toggle, track}: {date: string; data: Data; toggle: (task: Task) => Promise<Task>; track: (id: number, done: boolean) => Promise<unknown>}) {
+  const {t, locale} = useT();
   const done = data.tasks.filter((task) => task.status === 'done' && task.completedDate === date).length;
   const today = data.tasks.filter((task) => task.status === 'today' || (task.status === 'upcoming' && task.dueDate === date)).sort(orderTasks);
   const total = done + today.length;
   const pct = total ? Math.round(100 * done / total) : 0;
   const habits = data.habits.filter((habit) => habit.doneToday).length;
   const minutes = data.sessions.reduce((sum, session) => sum + (session.date === date && session.kind === 'focus' ? session.minutes : 0), 0);
-  const week = weekStats(data.sessions, data.tasks, date);
+  const week = weekStats(data.sessions, data.tasks, date, locale);
   const busiest = Math.max(...week.days.map((day) => day.focusMinutes), 1);
   return <div className="content-stack dashboard">
-    <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date)}</p><h1>نظرة على يومك</h1><p>راجع ما أُنجز، واختر ما يستحق تركيزك الآن.</p></div>
-    <div className="today-overview panel" aria-label="ملخّص اليوم">
-      <div className="overview-head"><span className="mini-icon"><Check size={21} strokeWidth={2.5}/></span><h2>تقدّم المهام اليوم</h2></div>
-      <div className="overview-value"><strong>{numeral(done)}</strong><span>من {numeral(total)} مهام</span></div>
-      <div className="progress-track" role="meter" aria-label="نسبة إنجاز المهام اليوم" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${numeral(done)} من ${numeral(total)} مهام`}><div style={{width: `${pct}%`}}/></div>
-      <p className="muted">{total ? `${numeral(today.length)} متبقية اليوم` : 'أضف أول مهمة لتتابع تقدّمك هنا.'}</p>
-      <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>العادات</span><b>{numeral(habits)} / {numeral(data.habits.length)}</b></a><a href="#focus"><Timer size={20}/><span>التركيز</span><b>{numeral(minutes)} د</b></a></div>
+    <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date, locale)}</p><h1>{t('dash.title')}</h1><p>{t('dash.text')}</p></div>
+    <div className="today-overview panel" aria-label={t('dash.overview')}>
+      <div className="overview-head"><span className="mini-icon"><Check size={21} strokeWidth={2.5}/></span><h2>{t('dash.progress')}</h2></div>
+      <div className="overview-value"><strong>{numeral(done, locale)}</strong><span>{t('dash.ofTasks', {total: numeral(total, locale)})}</span></div>
+      <div className="progress-track" role="meter" aria-label={t('dash.progressLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={t('dash.progressText', {done: numeral(done, locale), total: numeral(total, locale)})}><div style={{width: `${pct}%`}}/></div>
+      <p className="muted">{total ? t('dash.remaining', {count: numeral(today.length, locale)}) : t('dash.addFirst')}</p>
+      <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b>{numeral(minutes, locale)} {t('unit.minuteShort')}</b></a></div>
     </div>
-    <div className="quick-actions"><a className="button secondary" href="#tasks"><Plus size={18}/>مهام اليوم</a><a className="button secondary" href="#notes"><NotebookPen size={18}/>التقاط فكرة</a><a className="button secondary" href="#focus"><Timer size={18}/>جلسة تركيز</a></div>
+    <div className="quick-actions"><a className="button secondary" href="#tasks"><Plus size={18}/>{t('dash.todayTasks')}</a><a className="button secondary" href="#notes"><NotebookPen size={18}/>{t('dash.captureIdea')}</a><a className="button secondary" href="#focus"><Timer size={18}/>{t('dash.focusSession')}</a></div>
     <section className="content-stack">
-      <SectionTitle title="هذا الأسبوع" action={<a className="text-button" href="#focus">جلسة تركيز <ArrowLeft size={16}/></a>}/>
+      <SectionTitle title={t('dash.week')} action={<a className="text-button" href="#focus">{t('dash.focusSession')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
       <div className="panel week-panel">
         <div className="week-summary">
-          <span className="week-stat"><b>{numeral(week.focusMinutes)}</b> دقيقة تركيز</span>
-          <span className="week-stat"><b>{numeral(week.focusSessions)}</b> جلسة</span>
-          <span className="week-stat"><b>{numeral(week.tasksDone)}</b> مهمة مكتملة</span>
-          <span className="week-stat"><b>{numeral(week.averageMinutes)}</b> دقيقة/يوم</span>
+          <span className="week-stat"><b>{numeral(week.focusMinutes, locale)}</b> {t('unit.minute')}</span>
+          <span className="week-stat"><b>{t('dash.sessions', {count: numeral(week.focusSessions, locale)})}</b></span>
+          <span className="week-stat"><b>{t('dash.tasksDone', {count: numeral(week.tasksDone, locale)})}</b></span>
+          <span className="week-stat"><b>{t('dash.perDay', {minutes: numeral(week.averageMinutes, locale)})}</b></span>
         </div>
-        <ul className="week-bars" aria-label={`دقائق التركيز في آخر ${numeral(week.days.length)} أيام`}>
+        <ul className="week-bars" aria-label={t('dash.barsLabel', {days: numeral(week.days.length, locale)})}>
           {week.days.map((day) => <li key={day.date} className={`week-bar ${day.focusMinutes ? '' : 'is-empty'} ${day.date === date ? 'is-today' : ''}`}>
             <i aria-hidden="true" style={{height: `${Math.round(100 * day.focusMinutes / busiest)}%`}}/>
-            <small aria-hidden="true">{day.date === date ? 'اليوم' : weekday(day.date)}</small>
-            <span className="visually-hidden">{fullDay(day.date)}: {numeral(day.focusMinutes)} دقيقة تركيز</span>
+            <small aria-hidden="true">{day.date === date ? t('common.today') : weekday(day.date, locale)}</small>
+            <span className="visually-hidden">{t('dash.barLabel', {day: fullDay(day.date, locale), minutes: numeral(day.focusMinutes, locale)})}</span>
           </li>)}
         </ul>
         {week.tasks.length > 0 && <ul className="week-tasks">
-          {week.tasks.slice(0, 3).map((task) => <li key={task.taskId ?? 'none'} className="week-task"><span className="min-w-0 grow truncate" dir="auto">{task.title}</span><b>{numeral(task.minutes)} د</b></li>)}
-          {week.unlinkedMinutes > 0 && <li className="week-task"><span className="min-w-0 grow">بدون مهمة مرتبطة</span><b>{numeral(week.unlinkedMinutes)} د</b></li>}
+          {week.tasks.slice(0, 3).map((task) => <li key={task.taskId ?? 'none'} className="week-task"><span className="min-w-0 grow truncate" dir="auto">{task.title}</span><b>{numeral(task.minutes, locale)} {t('unit.minuteShort')}</b></li>)}
+          {week.unlinkedMinutes > 0 && <li className="week-task"><span className="min-w-0 grow">{t('dash.unlinked')}</span><b>{numeral(week.unlinkedMinutes, locale)} {t('unit.minuteShort')}</b></li>}
         </ul>}
-        {week.bestDay ? <p className="muted">أفضل يوم: {fullDay(week.bestDay.date)} · {numeral(week.bestDay.focusMinutes)} دقيقة</p> : <p className="muted">لا جلسات تركيز هذا الأسبوع بعد. ابدأ جلسة من صفحة التركيز.</p>}
+        {week.bestDay ? <p className="muted">{t('dash.best', {day: fullDay(week.bestDay.date, locale), minutes: numeral(week.bestDay.focusMinutes, locale)})}</p> : <p className="muted">{t('dash.noWeek')}</p>}
       </div>
     </section>
     <section className="content-stack">
-      <SectionTitle title="التالي اليوم" action={<a className="text-button" href="#tasks">كل المهام <ArrowLeft size={16}/></a>}/>
-      {today.length ? <ul className="items">{today.slice(0, 4).map((task) => <TaskRow key={task.id} task={task} onToggle={() => toggle(task)}/>)}</ul> : <div className="panel quiet-row"><ClipboardList size={23}/><p>لا مهام متبقية اليوم.</p><a href="#tasks" className="text-button">إدارة المهام</a></div>}
+      <SectionTitle title={t('dash.nextToday')} action={<a className="text-button" href="#tasks">{t('dash.allTasks')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
+      {today.length ? <ul className="items">{today.slice(0, 4).map((task) => <TaskRow key={task.id} task={task} onToggle={() => toggle(task)}/>)}</ul> : <div className="panel quiet-row"><ClipboardList size={23}/><p>{t('dash.noTodayTasks')}</p><a href="#tasks" className="text-button">{t('dash.manageTasks')}</a></div>}
     </section>
     <section className="content-stack">
-      <SectionTitle title="عادات اليوم" action={<a className="text-button" href="#habits">كل العادات <ArrowLeft size={16}/></a>}/>
-      {data.habits.length ? <ul className="panel mini-habits">{data.habits.slice(0, 5).map((habit) => <TodayHabit key={habit.id} name={habit.name} done={habit.doneToday} onToggle={() => track(habit.id, !habit.doneToday)}/>)}</ul> : <div className="panel quiet-row"><Sprout size={23}/><p>سجّل أول عادة تريد الالتزام بها.</p><a href="#habits" className="text-button">إضافة عادة</a></div>}
+      <SectionTitle title={t('dash.todayHabits')} action={<a className="text-button" href="#habits">{t('dash.allHabits')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
+      {data.habits.length ? <ul className="panel mini-habits">{data.habits.slice(0, 5).map((habit) => <TodayHabit key={habit.id} name={habit.name} done={habit.doneToday} onToggle={() => track(habit.id, !habit.doneToday)}/>)}</ul> : <div className="panel quiet-row"><Sprout size={23}/><p>{t('dash.firstHabit')}</p><a href="#habits" className="text-button">{t('dash.addHabit')}</a></div>}
     </section>
   </div>;
 }

@@ -8,17 +8,20 @@ import {Tasks} from './Tasks';
 import {Notes} from './Notes';
 import {Habits} from './Habits';
 import {Focus} from './Focus';
-import {dayKey} from './time';
+import {dayKey, numeral} from './time';
 import {usePomodoro} from './timer';
 import {Empty, FormError, Modal, SubmitButton, useSubmit} from './ui';
 import {errorText} from './feedback';
+import {LanguagePicker} from './LanguagePicker';
+import {t as translate, type Key} from './i18n';
+import {useT} from './i18n/provider';
 import {NoticeList, useNotices} from './notices';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus';
-const links: {id: Page; title: string; icon: LucideIcon}[] = [
-  {id: 'home', title: 'الرئيسية', icon: House}, {id: 'tasks', title: 'المهام', icon: ClipboardList},
-  {id: 'notes', title: 'الملاحظات', icon: NotebookPen}, {id: 'habits', title: 'العادات', icon: Sprout},
-  {id: 'focus', title: 'التركيز', icon: Timer},
+const links: {id: Page; label: Key; icon: LucideIcon}[] = [
+  {id: 'home', label: 'nav.home', icon: House}, {id: 'tasks', label: 'nav.tasks', icon: ClipboardList},
+  {id: 'notes', label: 'nav.notes', icon: NotebookPen}, {id: 'habits', label: 'nav.habits', icon: Sprout},
+  {id: 'focus', label: 'nav.focus', icon: Timer},
 ];
 const readPage = () => links.find(({id}) => `#${id}` === location.hash)?.id ?? 'home';
 
@@ -43,10 +46,10 @@ function parseBackupPreview(fileName: string, rawText: string): PendingImport {
   try {
     parsed = JSON.parse(rawText);
   } catch {
-    throw new Error('الملف المحدد ليس ملف JSON صالحًا.');
+    throw new Error(translate('backup.invalidJson'));
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('بنية ملف النسخة الاحتياطية غير صالحة.');
+    throw new Error(translate('backup.invalidShape'));
   }
   const obj = parsed as Record<string, unknown>;
   const source = obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
@@ -68,6 +71,7 @@ function parseBackupPreview(fileName: string, rawText: string): PendingImport {
 }
 
 function Install() {
+  const {t} = useT();
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [installed, setInstalled] = useState(() => matchMedia('(display-mode: standalone)').matches);
@@ -85,20 +89,22 @@ function Install() {
     finally {setPrompt(null);}
   };
   if (installed) return null;
-  return <><button type="button" className="button secondary install" aria-label="تثبيت التطبيق" title="تثبيت التطبيق" onClick={() => void show()}><Download size={17}/><span className="install-label">تثبيت</span></button>
-    {showHelp && <Modal title="تثبيت مسار على الهاتف" onClose={() => setShowHelp(false)}><div className="form-stack">
-      <p>افتح مسار في Chrome على هاتفك. من قائمة المتصفح اختر <strong>تثبيت التطبيق</strong> أو <strong>إضافة إلى الشاشة الرئيسية</strong>.</p>
-      <p className="muted">شغّل الخادم في Termux عند استخدام التطبيق. التثبيت لا يشغّل الخادم تلقائيًا.</p>
-      <div className="form-actions"><button type="button" className="button primary" onClick={() => setShowHelp(false)}>تم</button></div>
+  return <><button type="button" className="button secondary install" aria-label={t('install.label')} title={t('install.label')} onClick={() => void show()}><Download size={17}/><span className="install-label">{t('install.button')}</span></button>
+    {showHelp && <Modal title={t('install.title')} onClose={() => setShowHelp(false)}><div className="form-stack">
+      <p>{t('install.intro')} <strong>{t('install.action')}</strong> {t('install.or')} <strong>{t('install.alternative')}</strong>.</p>
+      <p className="muted">{t('install.server')}</p>
+      <div className="form-actions"><button type="button" className="button primary" onClick={() => setShowHelp(false)}>{t('install.done')}</button></div>
     </div></Modal>}
   </>;
 }
 
 function Brand() {
-  return <a className="brand" href="#home" aria-label="مسار — الرئيسية"><span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M8 26h9l5-13h10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/><circle cx="32" cy="26" r="2.3" fill="currentColor"/></svg></span><span><strong>مسار</strong><small>مساحة لتنظيم يومك</small></span></a>;
+  const {t} = useT();
+  return <a className="brand" href="#home" aria-label={t('app.brand')}><span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M8 26h9l5-13h10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/><circle cx="32" cy="26" r="2.3" fill="currentColor"/></svg></span><span><strong>{t('app.name')}</strong><small>{t('app.tagline')}</small></span></a>;
 }
 
 function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
+  const {t} = useT();
   const [passcode, setPasscode] = useState('');
   const submit = useSubmit();
 
@@ -106,7 +112,7 @@ function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
     event.preventDefault();
     const code = passcode.trim();
     void submit.run(async () => {
-      if (!code) throw new Error('أدخل رمز الدخول أولاً.');
+      if (!code) throw new Error(t('gate.required'));
       await loginWithPasscode(code);
       setPasscode('');
       onSuccess();
@@ -117,17 +123,18 @@ function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
     <div className="panel form-stack" style={{maxWidth: 420, margin: '2rem auto'}}>
       <div className="flex items-center gap-2">
         <KeyRound size={20}/>
-        <h2 style={{margin: 0}}>قفل التطبيق</h2>
+        <h2 style={{margin: 0}}>{t('gate.title')}</h2>
       </div>
-      <p className="muted" style={{margin: 0}}>أدخل رمز الدخول للوصول إلى بياناتك المحمية في مسار.</p>
+      <p className="muted" style={{margin: 0}}>{t('gate.text')}</p>
+      <LanguagePicker/>
       <form onSubmit={send} className="form-stack">
         <label className="form-stack" style={{gap: 6}}>
-          <span>رمز الدخول</span>
+          <span>{t('gate.label')}</span>
           <input
             type="password"
             value={passcode}
             onChange={(event) => setPasscode(event.target.value)}
-            placeholder="أدخل الرمز"
+            placeholder={t('gate.placeholder')}
             autoComplete="current-password"
             disabled={submit.busy}
             autoFocus
@@ -135,7 +142,7 @@ function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
         </label>
         <FormError error={submit.error}/>
         <div className="form-actions">
-          <SubmitButton busy={submit.busy}>دخول</SubmitButton>
+          <SubmitButton busy={submit.busy}>{t('gate.enter')}</SubmitButton>
         </div>
       </form>
     </div>
@@ -158,6 +165,7 @@ export default function App() {
   const [importing, setImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const {notify} = useNotices();
+  const {t, locale} = useT();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportRef = useRef(false);
   const importRef = useRef(false);
@@ -209,14 +217,14 @@ export default function App() {
       } catch (error) {
         if (controller.signal.aborted) return;
         if (handleApiError(error)) return;
-        setIssue(error instanceof Error ? error.message : 'تعذّر تحميل البيانات.');
+        setIssue(error instanceof Error ? error.message : t('header.loadFailed'));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     })();
 
     return () => controller.abort();
-  }, [date, revision, handleApiError]);
+  }, [date, revision, handleApiError, t]);
   useEffect(() => {
     const reconnect = () => setRevision((value) => value + 1);
     window.addEventListener('online', reconnect);
@@ -245,10 +253,10 @@ export default function App() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      notify('success', `تم تصدير ${fileName} بنجاح. احفظ الملف خارج الهاتف.`);
+      notify('success', t('backup.exported', {file: fileName}));
     } catch (error) {
       if (handleApiError(error)) return;
-      notify('error', errorText(error, 'تعذّر تصدير النسخة الاحتياطية.'));
+      notify('error', errorText(error, 'backup.exportFailed', locale));
     } finally {
       exportRef.current = false;
       setExporting(false);
@@ -263,7 +271,7 @@ export default function App() {
       const text = await file.text();
       setPendingImport(parseBackupPreview(file.name, text));
     } catch (error) {
-      notify('error', errorText(error, 'تعذّر قراءة ملف النسخة الاحتياطية.'));
+      notify('error', errorText(error, 'backup.readFailed', locale));
     }
   };
 
@@ -280,13 +288,13 @@ export default function App() {
       setPendingImport(null);
       reload();
       const s = result.summary;
-      notify('success', `تم استيراد النسخة بنجاح (${s.tasksCount} مهام، ${s.notesCount} ملاحظات، ${s.habitsCount} عادات، ${s.sessionsCount} جلسات).`);
+      notify('success', t('backup.imported', {tasks: s.tasksCount, notes: s.notesCount, habits: s.habitsCount, sessions: s.sessionsCount}));
     } catch (error) {
       if (handleApiError(error)) {
         setPendingImport(null);
         return;
       }
-      notify('error', errorText(error, 'تعذّر استيراد النسخة الاحتياطية.'));
+      notify('error', errorText(error, 'backup.importFailed', locale));
     } finally {
       importRef.current = false;
       setImporting(false);
@@ -408,7 +416,7 @@ export default function App() {
     },
   };
   return <>
-    <a href="#content" className="skip-link" onClick={(event) => {event.preventDefault(); document.getElementById('content')?.focus();}}>انتقل إلى المحتوى</a>
+    <a href="#content" className="skip-link" onClick={(event) => {event.preventDefault(); document.getElementById('content')?.focus();}}>{t('app.skip')}</a>
     <header className="app-header shell flex items-center justify-between gap-4">
       <Brand/>
       <div className="header-actions">
@@ -422,25 +430,25 @@ export default function App() {
               onChange={(event) => void onFileSelected(event)}
             />
             <div className="desktop-actions">
-              <button type="button" className="button secondary" onClick={() => void exportBackup()} disabled={exporting || importing} title="تصدير نسخة احتياطية JSON">
+              <button type="button" className="button secondary" onClick={() => void exportBackup()} disabled={exporting || importing} title={t('header.exportTitle')}>
                 {exporting ? <LoaderCircle className="spin" size={17}/> : <FileDown size={17}/>}
-                <span>تصدير</span>
+                <span>{t('header.export')}</span>
               </button>
-              <button type="button" className="button secondary" onClick={() => fileInputRef.current?.click()} disabled={exporting || importing} title="استيراد نسخة احتياطية JSON">
+              <button type="button" className="button secondary" onClick={() => fileInputRef.current?.click()} disabled={exporting || importing} title={t('header.importTitle')}>
                 {importing ? <LoaderCircle className="spin" size={17}/> : <FileUp size={17}/>}
-                <span>استيراد</span>
+                <span>{t('header.import')}</span>
               </button>
-              <button type="button" className="button secondary" onClick={() => setShowBackups(true)} disabled={exporting || importing} title="النسخ الاحتياطية التلقائية والاستعادة">
+              <button type="button" className="button secondary" onClick={() => setShowBackups(true)} disabled={exporting || importing} title={t('header.backupsTitle')}>
                 <Database size={17}/>
-                <span>النسخ</span>
+                <span>{t('header.backups')}</span>
               </button>
             </div>
             <button
               type="button"
               className="icon-button header-menu"
-              aria-label="إدارة البيانات والنسخ"
+              aria-label={t('header.menuLabel')}
               aria-haspopup="dialog"
-              title="البيانات والنسخ"
+              title={t('header.menuTitle')}
               disabled={exporting || importing}
               onClick={() => setShowDataMenu(true)}
             >
@@ -450,9 +458,9 @@ export default function App() {
         )}
         <Install/>
         {!locked && data && (
-          <button type="button" className="button secondary logout" aria-label="تسجيل الخروج" title="تسجيل الخروج" onClick={() => void logout()}>
+          <button type="button" className="button secondary logout" aria-label={t('header.logout')} title={t('header.logout')} onClick={() => void logout()}>
             <LogOut size={17}/>
-            <span className="logout-label">خروج</span>
+            <span className="logout-label">{t('header.logoutText')}</span>
           </button>
         )}
       </div>
@@ -462,13 +470,13 @@ export default function App() {
       {weakPasscode && passcodeNotice && !locked && (
         <div className="notice top-notice" role="alert">
           <KeyRound size={19}/>
-          <span>تستخدم رمز الدخول الافتراضي. اضبط <code>LIFE_OS_PASSCODE</code> برمز من 8 أحرف على الأقل قبل فتح التطبيق لشبكة مشتركة.</span>
-          <button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={() => setPasscodeNotice(false)}><X size={17}/></button>
+          <span>{t('header.weakPrefix')} <code>LIFE_OS_PASSCODE</code> {t('header.weakSuffix')}</span>
+          <button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={() => setPasscodeNotice(false)}><X size={17}/></button>
         </div>
       )}
-      {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{timer.alert}</span><button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={timer.clearAlert}><X size={17}/></button></div>}
-      {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>جارٍ تحميل يومك…</div> : <Empty icon={CircleAlert} title="تعذّر الاتصال بالخادم المحلي" text={issue || 'شغّل التطبيق ثم أعد المحاولة.'} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>إعادة المحاولة</button>}/> : <>
-        {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>أعد المحاولة</button></div>}
+      {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{t(timer.alert)}</span><button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={timer.clearAlert}><X size={17}/></button></div>}
+      {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>{t('header.loadingDay')}</div> : <Empty icon={CircleAlert} title={t('header.offlineTitle')} text={issue || t('header.offlineText')} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>{t('common.retryShort')}</button>}/> : <>
+        {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button></div>}
         {page === 'home' && <Dashboard date={date} data={data} toggle={toggleTask} track={(id, done) => trackHabit(id, date, done)}/>}
         {page === 'tasks' && <Tasks tasks={data.tasks} mutation={taskMutation}/>}
         {page === 'notes' && <Notes notes={data.notes} mutation={noteMutation}/>}
@@ -491,20 +499,20 @@ export default function App() {
         />
       )}
       {pendingImport && (
-        <Modal title="تأكيد استيراد النسخة الاحتياطية" onClose={() => !importing && setPendingImport(null)}>
+        <Modal title={t('backup.confirmTitle')} onClose={() => !importing && setPendingImport(null)}>
           <div className="form-stack">
-            <p style={{margin: 0}}>سيتم استبدال بياناتك الحالية بمحتوى الملف <strong>{pendingImport.fileName}</strong>. يُفضّل تصدير نسخة احتياطية حالية أولاً إذا لم تفعل.</p>
+            <p style={{margin: 0}}>{t('backup.confirmPrefix')} <strong>{pendingImport.fileName}</strong>{t('backup.confirmSuffix')}</p>
             <ul style={{margin: 0, paddingInlineStart: 20}}>
-              <li>المهام: <strong>{pendingImport.counts.tasks}</strong></li>
-              <li>الملاحظات: <strong>{pendingImport.counts.notes}</strong></li>
-              <li>العادات: <strong>{pendingImport.counts.habits}</strong></li>
-              <li>الجلسات: <strong>{pendingImport.counts.sessions}</strong></li>
+              <li>{t('nav.tasks')}: <strong>{numeral(pendingImport.counts.tasks, locale)}</strong></li>
+              <li>{t('nav.notes')}: <strong>{numeral(pendingImport.counts.notes, locale)}</strong></li>
+              <li>{t('nav.habits')}: <strong>{numeral(pendingImport.counts.habits, locale)}</strong></li>
+              <li>{t('back.sessions')}: <strong>{numeral(pendingImport.counts.sessions, locale)}</strong></li>
             </ul>
-            {pendingImport.exportedAt && <p className="muted" style={{margin: 0}}>تاريخ التصدير: {pendingImport.exportedAt}</p>}
+            {pendingImport.exportedAt && <p className="muted" style={{margin: 0}}>{t('backup.exportedAt')} {pendingImport.exportedAt}</p>}
             <div className="form-actions">
-              <button type="button" className="button secondary" onClick={() => setPendingImport(null)} disabled={importing}>إلغاء</button>
+              <button type="button" className="button secondary" onClick={() => setPendingImport(null)} disabled={importing}>{t('common.cancel')}</button>
               <button type="button" className="button primary" onClick={() => void confirmImport()} disabled={importing}>
-                {importing ? <><LoaderCircle className="spin" size={16}/>جارٍ الاستيراد…</> : 'تأكيد الاستبدال'}
+                {importing ? <><LoaderCircle className="spin" size={16}/>{t('backup.importing')}</> : t('backup.confirmAction')}
               </button>
             </div>
           </div>
@@ -512,8 +520,8 @@ export default function App() {
       )}
     </main>
     {!locked && (
-      <nav className="bottom-nav" aria-label="التنقل الرئيسي"><div className="nav-inner shell">
-        {links.map(({id, title, icon: Icon}) => <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={page === id ? 2.3 : 1.8}/>{id === 'focus' && timer.running && <i aria-label="جلسة جارية"/>}</span><span>{title}</span></a>)}
+      <nav className="bottom-nav" aria-label={t('nav.label')}><div className="nav-inner shell">
+        {links.map(({id, label, icon: Icon}) => <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={page === id ? 2.3 : 1.8}/>{id === 'focus' && timer.running && <i aria-label={t('nav.running')}/>}</span><span>{t(label)}</span></a>)}
       </div></nav>
     )}
   </>;
