@@ -1,12 +1,17 @@
 # عرض «مسار»
 
 ```
-trailer.mp4          ٢٧ ثانية · 1080×1920 · 30fps · بلا صوت · 0.8MB
-preview.gif          نسخة GIF خفيفة (360px · 10fps) تُعرض داخل README وGitHub
+trailer-vo.mp4       ★ النسخة المعلّقة: ٣٤.٦ ثانية · 1080×1920 · تعليق عربي · 1.4MB
+trailer.mp4          نسخة صامتة ٢٧ ثانية (للاستخدام مع موسيقى أو بدون صوت)
+preview.gif          نسخة GIF خفيفة (320px · 8fps) تُعرض داخل README وGitHub
 contact-sheet.png    ست لقطات من الفيديو في ورقة واحدة
-poster.png           ملصق عمودي (إطار من الفيديو)
+poster.png           ملصق عمودي
 social-preview.png   1280×640 — صورة المشاركة في GitHub
 render.py            المولّد: يرسم كل إطار برمجيًا ثم يرمّز MP4
+build_vo.py          يبني النسخة المعلّقة: يقيس كل جملة ويمدّ مشهدها بقدرها
+vo/01..06.mp3        جمل التعليق الستّ (المدخلات)
+vo/narration.mp3     التعليق كاملًا في ملف واحد للاستماع والمراجعة
+vo/timeline.json     بدايات كل جملة — منه تُحسب مدد المشاهد
 ```
 
 ![لمحات من العرض](contact-sheet.png)
@@ -50,10 +55,15 @@ render.py            المولّد: يرسم كل إطار برمجيًا ثم 
 
 ```sh
 pip install --user --break-system-packages pillow fonttools brotli imageio-ffmpeg uharfbuzz freetype-py
-python3 promo/render.py            # الفيديو + الملصق + صورة المشاركة
+python3 promo/render.py             # الصامت + الملصق + صورة المشاركة
+python3 promo/build_vo.py           # المعلّق: يمدّ كل مشهد بقدر جملته ثم يدمج الصوت
 python3 promo/render.py --no-video  # الصور فقط
 python3 promo/render.py --stills    # إطارات مراجعة
 ```
+
+### كيف يتزامن الصوت والصورة
+`build_vo.py` يقصّ الصمت من طرفي كل جملة، يقيس مدتها، ثم يجعل **مدة كل مشهد = جملته + فجوة تنفّس (0.22s)**.
+الحركة داخل المشهد تُحسب بزمن تصميم ثابت، فلا تتمطّط إذا طالت الجملة — تثبت الصورة بعد اكتمال الحركة.
 
 المدة واللقطات معرّفة في `BEATS` أعلى الملف؛ لتغيير المدة أو النص عدّل `beat_*` المقابلة.
 

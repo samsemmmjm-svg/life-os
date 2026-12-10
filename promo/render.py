@@ -43,6 +43,8 @@ TEXT = (236, 242, 251)
 FPS = 30
 BEATS = [(0.0, 4.0), (4.0, 8.2), (8.2, 13.4), (13.4, 18.6), (18.6, 22.6), (22.6, 27.0)]
 DURATION = BEATS[-1][1]
+# مدة «التصميم» لكل مشهد: الحركة تنتهي خلالها ثم يثبت المشهد لو طال الكلام
+DESIGN = [d - st for st, d in BEATS]
 AR_DIGITS = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')
 
 ARABIC_RANGES = ((0x0600, 0x06FF), (0x0750, 0x077F), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF))
@@ -316,6 +318,17 @@ def ease_in_out(t: float) -> float:
     return 4 * t ** 3 if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
 
 
+def configure(beats) -> None:
+    """يعيد ضبط مدد المشاهد، فتتبع الصوت بدل توقيت ثابت."""
+    global BEATS, DURATION, DESIGN
+    t = 0.0
+    BEATS = []
+    for d in beats:
+        BEATS.append((t, t + d))
+        t += d
+    DURATION = t
+
+
 def span(p: float, start: float, length: float = 0.3) -> float:
     return max(0.0, min(1.0, (p - start) / length))
 
@@ -566,7 +579,10 @@ def frame_at(t: float) -> Image.Image:
         alpha = min(ease_out(span(p, -0.06, 0.14)), 1 - ease_in_out(span(p, 0.93, 0.07)))
         if alpha <= 0.002:
             continue
-        paste(canvas, fn(p), alpha)
+        # الحركة تُقاس بزمن التصميم، فلا تتمطّط إذا طال التعليق
+        design = DESIGN[BEAT_FUNCS.index(fn)]
+        local = min(1.0, p * (end - start) / design) if design > 0 else p
+        paste(canvas, fn(local), alpha)
     return canvas.convert('RGB')
 
 
@@ -598,7 +614,7 @@ def social() -> Image.Image:
     return canvas.convert('RGB')
 
 
-def video():
+def video(out: Path | None = None, quiet: bool = False):
     prepare()
     frames = WORK / 'frames'
     if frames.exists():
@@ -607,11 +623,11 @@ def video():
     total = int(DURATION * FPS)
     for i in range(total):
         frame_at(i / FPS).save(frames / f'f{i:04d}.jpg', quality=94, subsampling=0)
-        if i % 90 == 0:
+        if i % 90 == 0 and not quiet:
             print(f'  frame {i}/{total}', flush=True)
     import imageio_ffmpeg
     exe = imageio_ffmpeg.get_ffmpeg_exe()
-    out = ROOT / 'trailer.mp4'
+    out = out or (ROOT / 'trailer.mp4')
     subprocess.run([
         exe, '-y', '-loglevel', 'error', '-framerate', str(FPS),
         '-i', str(frames / 'f%04d.jpg'),
