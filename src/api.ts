@@ -13,6 +13,8 @@ export type Data = {tasks: Task[]; notes: Note[]; habits: Habit[]; sessions: Ses
 export type AuthStatus = {protected: boolean; authenticated: boolean; weakPasscode?: boolean};
 export type BackupCounts = {tasks: number; notes: number; habits: number; sessions: number};
 export type Backup = {name: string; kind: 'daily' | 'pre-restore'; date: string; size: number; createdAt: string; counts: BackupCounts | null};
+export type BackupLimits = {daily: number; safety: number};
+export type RestoreResult = {restored: boolean; safetyCopy: string; version: number; backup: Backup | null};
 
 const AUTH_TOKEN_KEY = 'life_os_auth_token';
 
@@ -85,8 +87,9 @@ export async function logoutSession(): Promise<void> {
 
 export const getBackups = (signal?: AbortSignal) => api<Backup[]>('/backups', 'GET', undefined, signal);
 export const createBackup = () => api<{created: boolean; backup: Backup | null}>('/backups', 'POST', {});
+export const getBackupLimits = (signal?: AbortSignal) => api<BackupLimits>('/backups/limits', 'GET', undefined, signal);
 export const restoreBackup = (name: string) =>
-  api<{restored: boolean; safetyCopy: string; version: number; backup: Backup | null}>(`/backups/${encodeURIComponent(name)}/restore`, 'POST', {});
+  api<RestoreResult>(`/backups/${encodeURIComponent(name)}/restore`, 'POST', {});
 
 export const listFor = (path: string, date: string) => `${path}?date=${encodeURIComponent(date)}`;
 export const putRow = <T extends {id: number | string}>(rows: T[], row: T): T[] => rows.some(({id}) => id === row.id) ? rows.map((old) => old.id === row.id ? row : old) : [row, ...rows];
