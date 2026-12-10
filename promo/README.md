@@ -2,10 +2,14 @@
 
 ```
 trailer.mp4          ٢٧ ثانية · 1080×1920 · 30fps · بلا صوت · 0.8MB
+preview.gif          نسخة GIF خفيفة (360px · 10fps) تُعرض داخل README وGitHub
+contact-sheet.png    ست لقطات من الفيديو في ورقة واحدة
 poster.png           ملصق عمودي (إطار من الفيديو)
 social-preview.png   1280×640 — صورة المشاركة في GitHub
 render.py            المولّد: يرسم كل إطار برمجيًا ثم يرمّز MP4
 ```
+
+![لمحات من العرض](contact-sheet.png)
 
 ## ما هذا بالضبط — وبصراحة
 
