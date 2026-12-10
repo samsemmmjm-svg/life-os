@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {Check, LoaderCircle, X, type LucideIcon} from 'lucide-react';
+import {errorText} from './feedback';
+import {useNotices} from './notices';
 
 export function Empty({icon: Icon, title, text, action}: {icon: LucideIcon; title: string; text: string; action?: ReactNode}) {
   return <div className="empty panel"><span className="empty-icon"><Icon size={24} strokeWidth={1.7}/></span><h3>{title}</h3><p>{text}</p>{action}</div>;
@@ -11,13 +13,40 @@ export function SectionTitle({title, action}: {title: string; action?: ReactNode
 
 export function Modal({title, onClose, children, tone}: {title: string; onClose: () => void; children: ReactNode; tone?: 'danger'}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const startedOnBackdrop = useRef(false);
   const id = useId();
   useEffect(() => {
     const el = dialog.current;
-    el?.showModal();
-    return () => el?.close();
+    if (!el) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    el.showModal();
+    // showModal focuses the close button first; keep the intended field focused instead.
+    const autofocus = el.querySelector<HTMLElement>('[autofocus]');
+    (autofocus ?? el).focus();
+    return () => {
+      el.close();
+      previous?.focus();
+    };
   }, []);
-  return <dialog ref={dialog} className={`modal ${tone === 'danger' ? 'danger-modal' : ''}`} aria-labelledby={id} onCancel={(event) => {event.preventDefault(); onClose();}} onClick={(event) => {if (event.target === event.currentTarget) onClose();}}>
+  return <dialog
+    ref={dialog}
+    className={`modal ${tone === 'danger' ? 'danger-modal' : ''}`}
+    aria-labelledby={id}
+    tabIndex={-1}
+    onCancel={(event) => {event.preventDefault(); onClose();}}
+    onPointerDown={(event) => {startedOnBackdrop.current = event.target === event.currentTarget;}}
+    onClick={(event) => {
+      if (startedOnBackdrop.current && event.target === event.currentTarget) onClose();
+      startedOnBackdrop.current = false;
+    }}
+    onFocus={(event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target !== event.currentTarget && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
+        // Soft keyboards shrink the viewport; keep the focused field visible.
+        target.scrollIntoView({block: 'nearest'});
+      }
+    }}
+  >
     <div className="modal-inner">
       <header className="modal-header flex items-center justify-between gap-4"><h2 id={id}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="إغلاق"><X size={19}/></button></header>
       {children}
@@ -26,16 +55,24 @@ export function Modal({title, onClose, children, tone}: {title: string; onClose:
 }
 
 export function useSubmit(onDone?: () => void) {
+  const {notify} = useNotices();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
-  const run = async (action: () => Promise<unknown>) => {
+  const run = async (action: () => Promise<unknown>, success?: string) => {
     if (running.current) return;
     running.current = true;
     setBusy(true); setError('');
-    try { await action(); onDone?.(); }
-    catch (error) { setError(error instanceof Error ? error.message : 'تعذّر حفظ التغيير.'); }
-    finally { running.current = false; setBusy(false); }
+    try {
+      await action();
+      // Success feedback only exists after the server confirmed the change.
+      if (success) notify('success', success);
+      onDone?.();
+    } catch (raised) {
+      setError(errorText(raised, 'تعذّر حفظ التغيير. حاول مرة أخرى.'));
+    } finally {
+      running.current = false; setBusy(false);
+    }
   };
   const reset = useCallback(() => setError(''), []);
   return {busy, error, run, reset};
@@ -47,10 +84,10 @@ export function SubmitButton({busy, children, danger, disabled}: {busy: boolean;
 
 export function FormError({error}: {error: string}) { return error ? <p className="form-error" role="alert">{error}</p> : null; }
 
-export function ConfirmDelete({name, onClose, onDelete}: {name: string; onClose: () => void; onDelete: () => Promise<unknown>}) {
+export function ConfirmDelete({name, onClose, onDelete, success}: {name: string; onClose: () => void; onDelete: () => Promise<unknown>; success?: string}) {
   const submit = useSubmit(onClose);
   return <Modal title="حذف العنصر؟" tone="danger" onClose={() => {if (!submit.busy) onClose();}}>
-    <form onSubmit={(event) => {event.preventDefault(); void submit.run(onDelete);}} className="form-stack">
+    <form onSubmit={(event) => {event.preventDefault(); void submit.run(onDelete, success);}} className="form-stack">
       <p className="muted break-words">سيُحذف «{name}» نهائيًا.</p>
       <FormError error={submit.error}/>
       <div className="form-actions"><SubmitButton busy={submit.busy} danger>حذف</SubmitButton><button type="button" className="button secondary" disabled={submit.busy} onClick={onClose}>إلغاء</button></div>

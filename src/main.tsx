@@ -2,10 +2,11 @@ import '@fontsource-variable/cairo';
 import './styles.css';
 import {createRoot} from 'react-dom/client';
 import App from './App';
+import {NoticeProvider} from './notices';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing app root');
-createRoot(root).render(<App/>);
+createRoot(root).render(<NoticeProvider><App/></NoticeProvider>);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

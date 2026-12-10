@@ -40,7 +40,7 @@ export function clearAuthToken(): void {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status = 0) { super(message); }
+  constructor(message: string, readonly status = 0, readonly retryAfter = 0) { super(message); }
 }
 
 export async function api<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
@@ -68,7 +68,12 @@ export async function api<T>(path: string, method = 'GET', body?: object, signal
       clearAuthToken();
     }
     const result = await response.json().catch(() => null);
-    throw new ApiError(result?.error || 'تعذّر إتمام الطلب.', response.status);
+    const retryAfter = Number(response.headers.get('Retry-After') ?? '');
+    throw new ApiError(
+      result?.error || 'تعذّر إتمام الطلب.',
+      response.status,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 0,
+    );
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }

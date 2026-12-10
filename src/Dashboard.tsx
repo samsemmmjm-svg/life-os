@@ -1,5 +1,6 @@
 import {ArrowLeft, CalendarDays, Check, ClipboardList, NotebookPen, Plus, Sprout, Timer} from 'lucide-react';
 import {type Data, type Task} from './api';
+import {habitToggleText} from './feedback';
 import {weekStats} from './stats';
 import {fullDay, numeral, weekday} from './time';
 import {orderTasks, TaskRow} from './Tasks';
@@ -7,7 +8,7 @@ import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
 
 function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onToggle: () => Promise<unknown>}) {
   const submit = useSubmit();
-  return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle)} label={`${done ? 'إلغاء إنجاز' : 'تسجيل'} ${name}`}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
+  return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done))} label={`${done ? 'إلغاء إنجاز' : 'تسجيل'} ${name}`}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
 }
 
 export function Dashboard({date, data, toggle, track}: {date: string; data: Data; toggle: (task: Task) => Promise<Task>; track: (id: number, done: boolean) => Promise<unknown>}) {

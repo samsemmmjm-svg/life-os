@@ -10,7 +10,9 @@ import {Habits} from './Habits';
 import {Focus} from './Focus';
 import {dayKey} from './time';
 import {usePomodoro} from './timer';
-import {Empty, Modal} from './ui';
+import {Empty, FormError, Modal, SubmitButton, useSubmit} from './ui';
+import {errorText} from './feedback';
+import {NoticeList, useNotices} from './notices';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus';
 const links: {id: Page; title: string; icon: LucideIcon}[] = [
@@ -98,26 +100,17 @@ function Brand() {
 
 function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
   const [passcode, setPasscode] = useState('');
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const submit = useSubmit();
 
-  const submit = async (event: FormEvent) => {
+  const send = (event: FormEvent) => {
     event.preventDefault();
-    if (!passcode.trim()) {
-      setError('أدخل رمز الدخول أولاً.');
-      return;
-    }
-    setSubmitting(true);
-    setError('');
-    try {
-      await loginWithPasscode(passcode);
+    const code = passcode.trim();
+    void submit.run(async () => {
+      if (!code) throw new Error('أدخل رمز الدخول أولاً.');
+      await loginWithPasscode(code);
       setPasscode('');
       onSuccess();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذّر التحقق من رمز الدخول.');
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   return (
@@ -127,8 +120,7 @@ function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
         <h2 style={{margin: 0}}>قفل التطبيق</h2>
       </div>
       <p className="muted" style={{margin: 0}}>أدخل رمز الدخول للوصول إلى بياناتك المحمية في مسار.</p>
-      {error && <div className="notice" role="alert"><CircleAlert size={18}/><span>{error}</span></div>}
-      <form onSubmit={(event) => void submit(event)} className="form-stack">
+      <form onSubmit={send} className="form-stack">
         <label className="form-stack" style={{gap: 6}}>
           <span>رمز الدخول</span>
           <input
@@ -137,14 +129,13 @@ function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
             onChange={(event) => setPasscode(event.target.value)}
             placeholder="أدخل الرمز"
             autoComplete="current-password"
-            disabled={submitting}
+            disabled={submit.busy}
             autoFocus
           />
         </label>
+        <FormError error={submit.error}/>
         <div className="form-actions">
-          <button type="submit" className="button primary" disabled={submitting}>
-            {submitting ? <><LoaderCircle className="spin" size={16}/>جارٍ التحقق…</> : 'دخول'}
-          </button>
+          <SubmitButton busy={submit.busy}>دخول</SubmitButton>
         </div>
       </form>
     </div>
@@ -166,7 +157,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
-  const [backupNotice, setBackupNotice] = useState<{type: 'success' | 'error'; text: string} | null>(null);
+  const {notify} = useNotices();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportRef = useRef(false);
   const importRef = useRef(false);
@@ -242,7 +233,6 @@ export default function App() {
     if (exportRef.current) return;
     exportRef.current = true;
     setExporting(true);
-    setBackupNotice(null);
     try {
       const snapshot = await api<unknown>('/backup/export');
       const fileName = `life-os-backup-${dayKey()}.json`;
@@ -255,10 +245,10 @@ export default function App() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setBackupNotice({type: 'success', text: `تم تصدير ${fileName} بنجاح. احفظ الملف خارج الهاتف.`});
+      notify('success', `تم تصدير ${fileName} بنجاح. احفظ الملف خارج الهاتف.`);
     } catch (error) {
       if (handleApiError(error)) return;
-      setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر تصدير النسخة الاحتياطية.'});
+      notify('error', errorText(error, 'تعذّر تصدير النسخة الاحتياطية.'));
     } finally {
       exportRef.current = false;
       setExporting(false);
@@ -269,12 +259,11 @@ export default function App() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    setBackupNotice(null);
     try {
       const text = await file.text();
       setPendingImport(parseBackupPreview(file.name, text));
     } catch (error) {
-      setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر قراءة ملف النسخة الاحتياطية.'});
+      notify('error', errorText(error, 'تعذّر قراءة ملف النسخة الاحتياطية.'));
     }
   };
 
@@ -282,7 +271,6 @@ export default function App() {
     if (!pendingImport || importRef.current) return;
     importRef.current = true;
     setImporting(true);
-    setBackupNotice(null);
     try {
       const result = await api<{imported: boolean; summary: ImportSummary}>(
         listFor('/backup/import', date),
@@ -292,16 +280,13 @@ export default function App() {
       setPendingImport(null);
       reload();
       const s = result.summary;
-      setBackupNotice({
-        type: 'success',
-        text: `تم استيراد النسخة بنجاح (${s.tasksCount} مهام، ${s.notesCount} ملاحظات، ${s.habitsCount} عادات، ${s.sessionsCount} جلسات).`,
-      });
+      notify('success', `تم استيراد النسخة بنجاح (${s.tasksCount} مهام، ${s.notesCount} ملاحظات، ${s.habitsCount} عادات، ${s.sessionsCount} جلسات).`);
     } catch (error) {
       if (handleApiError(error)) {
         setPendingImport(null);
         return;
       }
-      setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر استيراد النسخة الاحتياطية.'});
+      notify('error', errorText(error, 'تعذّر استيراد النسخة الاحتياطية.'));
     } finally {
       importRef.current = false;
       setImporting(false);
@@ -473,13 +458,7 @@ export default function App() {
       </div>
     </header>
     <main id="content" className="shell main-shell" tabIndex={-1}>
-      {backupNotice && (
-        <div className={`notice ${backupNotice.type === 'success' ? 'success' : ''} top-notice`} role={backupNotice.type === 'error' ? 'alert' : 'status'}>
-          <CircleAlert size={19}/>
-          <span>{backupNotice.text}</span>
-          <button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={() => setBackupNotice(null)}><X size={17}/></button>
-        </div>
-      )}
+      <NoticeList/>
       {weakPasscode && passcodeNotice && !locked && (
         <div className="notice top-notice" role="alert">
           <KeyRound size={19}/>
@@ -508,7 +487,7 @@ export default function App() {
       {showBackups && (
         <Backups
           onClose={() => setShowBackups(false)}
-          onRestored={(message) => {setShowBackups(false); setBackupNotice({type: 'success', text: message}); reload();}}
+          onRestored={(message) => {setShowBackups(false); notify('success', message); reload();}}
         />
       )}
       {pendingImport && (

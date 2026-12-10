@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {Check, Flame, Pencil, Plus, Sprout, Trash2} from 'lucide-react';
 import {type Habit, type HabitInput} from './api';
+import {habitToggleText, savedText} from './feedback';
 import {numeral, shortDay, weekday} from './time';
 import {ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useSubmit} from './ui';
 
@@ -11,7 +12,7 @@ function HabitEditor({habit, onClose, save}: {habit?: Habit; onClose: () => void
   return <Modal title={habit ? 'تعديل العادة' : 'عادة جديدة'} onClose={() => {if (!submit.busy) onClose();}}>
     <form className="form-stack" onSubmit={(event) => {
       const values = form(event);
-      void submit.run(() => save({name: String(values.get('name')).trim(), description: String(values.get('description')).trim()}, habit?.id));
+      void submit.run(() => save({name: String(values.get('name')).trim(), description: String(values.get('description')).trim()}, habit?.id), savedText('habit', habit ? 'updated' : 'created'));
     }}>
       <Label id="habit-name" text="اسم العادة"><input name="name" id="habit-name" dir="auto" required maxLength={100} defaultValue={habit?.name} placeholder="مثال: قراءة عشر صفحات" autoFocus/></Label>
       <Label id="habit-description" text="وصف (اختياري)"><textarea id="habit-description" name="description" dir="auto" rows={3} maxLength={1000} defaultValue={habit?.description} placeholder="متى أو أين تريد الالتزام بها؟"/></Label>
@@ -29,7 +30,7 @@ function HabitCard({habit, date, mutation, onEdit, onDelete}: {habit: Habit; dat
     <div className="habit-days" aria-label="آخر سبعة أيام">
       {habit.days.map((day) => <div key={day.date} className="habit-day">
         <span className="day-caption">{day.date === date ? 'اليوم' : weekday(day.date)}</span>
-        <button type="button" aria-label={`${day.date === date ? 'اليوم' : shortDay(day.date)} — ${habit.name}`} aria-pressed={day.done} data-date={day.date} disabled={submit.busy || day.date > date} className={`day-button ${day.done ? 'checked' : ''} ${day.date === date ? 'is-today' : ''}`} onClick={() => void submit.run(() => mutation.track(habit, day.date, !day.done))}>{day.done ? <Check size={18} strokeWidth={2.5}/> : <span/>}</button>
+        <button type="button" aria-label={`${day.date === date ? 'اليوم' : shortDay(day.date)} — ${habit.name}`} aria-pressed={day.done} data-date={day.date} disabled={submit.busy || day.date > date} className={`day-button ${day.done ? 'checked' : ''} ${day.date === date ? 'is-today' : ''}`} onClick={() => void submit.run(() => mutation.track(habit, day.date, !day.done), habitToggleText(!day.done))}>{day.done ? <Check size={18} strokeWidth={2.5}/> : <span/>}</button>
       </div>)}
     </div>
     <FormError error={submit.error}/>
@@ -44,6 +45,6 @@ export function Habits({habits, date, mutation}: {habits: Habit[]; date: string;
     <div className="page-intro flex items-start justify-between gap-3"><div><h1>العادات</h1><p>تابع التزامك يومًا بعد يوم.</p></div><button className="button primary" type="button" onClick={() => setEdit('new')}><Plus size={18}/>عادة جديدة</button></div>
     {habits.length ? <><div className="panel habit-summary"><Sprout size={22}/><span>عادات أُنجزت اليوم</span><strong>{numeral(done)} من {numeral(habits.length)}</strong></div><ul className="items">{habits.map((habit) => <HabitCard key={habit.id} habit={habit} date={date} mutation={mutation} onEdit={() => setEdit(habit)} onDelete={() => setDeleting(habit)}/>)}</ul></> : <Empty icon={Sprout} title="لا عادات بعد" text="أضف عادة بسيطة، ثم اضغط على اليوم لتسجيل إنجازك." action={<button className="button secondary" type="button" onClick={() => setEdit('new')}><Plus size={17}/>إضافة عادة</button>}/>}
     {edit && <HabitEditor habit={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} save={mutation.save}/>}
-    {deleting && <ConfirmDelete name={deleting.name} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
+    {deleting && <ConfirmDelete name={deleting.name} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)} success={savedText('habit', 'deleted')}/>}
   </div>;
 }

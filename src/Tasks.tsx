@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {CalendarDays, ClipboardList, Pencil, Plus, Trash2} from 'lucide-react';
 import {priorities, statuses, type Priority, type Status, type Task, type TaskInput} from './api';
+import {savedText, taskToggleText} from './feedback';
 import {numeral, shortDay} from './time';
 import {CheckButton, ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useSubmit} from './ui';
 
@@ -14,7 +15,7 @@ export function TaskRow({task, onEdit, onDelete, onToggle}: {task: Task; onEdit?
   const submit = useSubmit();
   return <li className="task-row panel" data-task-id={task.id}>
     <div className="task-main flex items-start gap-3">
-      <CheckButton done={task.status === 'done'} busy={submit.busy} label={task.status === 'done' ? `إعادة فتح ${task.title}` : `إكمال ${task.title}`} onClick={() => void submit.run(onToggle)}/>
+      <CheckButton done={task.status === 'done'} busy={submit.busy} label={task.status === 'done' ? `إعادة فتح ${task.title}` : `إكمال ${task.title}`} onClick={() => void submit.run(onToggle, taskToggleText(task.status !== 'done'))}/>
       <div className="min-w-0 grow">
         <h3 dir="auto" className={task.status === 'done' ? 'completed-title' : ''}>{task.title}</h3>
         {task.details && <p className="item-description" dir="auto">{task.details}</p>}
@@ -35,7 +36,7 @@ function TaskEditor({task, initialStatus, onClose, save}: {task?: Task; initialS
   return <Modal title={task ? 'تعديل المهمة' : 'مهمة جديدة'} onClose={() => {if (!submit.busy) onClose();}}>
     <form className="form-stack" onSubmit={(event) => {
       const fields = form(event);
-      void submit.run(() => save({title: String(fields.get('title')).trim(), details: String(fields.get('details')).trim(), status: fields.get('status') as Status, priority: fields.get('priority') as Priority, dueDate: String(fields.get('dueDate')) || null}, task?.id));
+      void submit.run(() => save({title: String(fields.get('title')).trim(), details: String(fields.get('details')).trim(), status: fields.get('status') as Status, priority: fields.get('priority') as Priority, dueDate: String(fields.get('dueDate')) || null}, task?.id), savedText('task', task ? 'updated' : 'created'));
     }}>
       <Label id="task-title" text="عنوان المهمة"><input id="task-title" name="title" placeholder="مثال: مراجعة خطة الأسبوع" dir="auto" required maxLength={120} defaultValue={task?.title} autoFocus/></Label>
       <Label id="task-details" text="التفاصيل"><textarea id="task-details" name="details" placeholder="أضف الخطوة التالية إن أردت" dir="auto" rows={3} maxLength={2000} defaultValue={task?.details}/></Label>
@@ -65,6 +66,6 @@ export function Tasks({tasks, mutation}: {tasks: Task[]; mutation: Mutation}) {
     </div>
     {shown.length ? <ul className="items">{shown.map((task) => <TaskRow key={task.id} task={task} onEdit={() => setEdit(task)} onDelete={() => setDeleting(task)} onToggle={() => mutation.toggle(task)}/>)}</ul> : <Empty icon={ClipboardList} title={active === 'done' ? 'لا مهام مكتملة بعد' : 'لا مهام في هذه القائمة'} text={active === 'done' ? 'ستظهر المهام هنا عندما تضع علامة الإنجاز.' : 'أضف مهمة وحدّد أولويتها لتبدأ.'} action={active === 'done' ? undefined : <button type="button" className="button secondary" onClick={() => setEdit('new')}><Plus size={17}/>إضافة مهمة</button>}/>}
     {edit && <TaskEditor task={edit === 'new' ? undefined : edit} initialStatus={active === 'done' ? 'today' : active} save={async (input, id) => {const saved = await mutation.save(input, id); setActive(saved.status); return saved;}} onClose={() => setEdit(null)}/>}
-    {deleting && <ConfirmDelete name={deleting.title} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
+    {deleting && <ConfirmDelete name={deleting.title} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)} success={savedText('task', 'deleted')}/>}
   </div>;
 }
