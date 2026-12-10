@@ -20,7 +20,13 @@ export function WeeklyReview({date, data, save, onPlanSaved}: {date: string; dat
   const [text, setText] = useState(() => readDraft(reviewKey)?.text ?? '');
   const summary = weeklySummary(data, date);
   useBeforeUnload(Boolean(text.trim()));
-  const submit = useSubmit(() => {setText(''); clearDraft(reviewKey);});
+  const [saved, setSaved] = useState(false);
+  const submit = useSubmit(() => {
+    setText('');
+    clearDraft(reviewKey);
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 900);
+  });
   const nextWeek = weekStart(shiftDay(date, 7));
   const [goals, setGoals] = useState<string[]>(() => {
     const saved = readPlan();
@@ -60,7 +66,7 @@ export function WeeklyReview({date, data, save, onPlanSaved}: {date: string; dat
   ];
   return <section className="content-stack">
     <SectionTitle title={t('weekly.title')} action={<span className="weekly-range">{range}</span>}/>
-    <div className="panel weekly-panel">
+    <div className={`panel weekly-panel${saved ? ' is-saved' : ''}`}>
       <p className="weekly-text">{t('weekly.text')}</p>
       <ul className="weekly-stats">
         {stats.map(({key, value, label}) => <li key={key}><b>{numeral(value, locale)}</b><span>{label}</span></li>)}

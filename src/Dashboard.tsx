@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useState, type CSSProperties} from 'react';
 import {ArrowLeft, CalendarDays, Check, ClipboardList, MoonStar, NotebookPen, Plus, Sprout, Target, Timer} from 'lucide-react';
 import {type Data, type Task} from './api';
 import {habitToggleText} from './feedback';
@@ -10,6 +10,7 @@ import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
 import {WeeklyReview} from './WeeklyReview';
 import {planForWeek, readPlan} from './plan';
 import {readPins, sortPinned, taskPinKey} from './pins';
+import {playOnce} from './motion';
 import {type Note, type NoteInput} from './api';
 
 function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onToggle: () => Promise<unknown>}) {
@@ -41,6 +42,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
     const tick = window.setInterval(() => setLeft(remainingToday()), 30_000);
     return () => window.clearInterval(tick);
   }, []);
+  const animateBars = useMemo(() => playOnce('week-bars'), []);
   const leftHours = Math.floor(left / 3_600_000);
   const leftMinutes = Math.floor((left % 3_600_000) / 60_000);
   const total = done + today.length;
@@ -53,7 +55,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
     <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date, locale)}<span className="day-left">{leftHours >= 1 ? t('day.left', {hours: numeral(leftHours, locale), minutes: numeral(leftMinutes, locale)}) : t('day.leftMinutes', {minutes: numeral(leftMinutes, locale)})}</span></p><h1>{t('dash.title')}</h1><p>{t('dash.text')}</p></div>
     <div className="today-overview panel" aria-label={t('dash.overview')}>
       <div className="overview-head"><span className="mini-icon"><Check size={21} strokeWidth={2.5}/></span><h2>{t('dash.progress')}</h2></div>
-      <div className="overview-value"><strong>{numeral(done, locale)}</strong><span>{t('dash.ofTasks', {total: numeral(total, locale)})}</span></div>
+      <div className="overview-value"><strong key={done}>{numeral(done, locale)}</strong><span>{t('dash.ofTasks', {total: numeral(total, locale)})}</span></div>
       <div className="progress-track" role="meter" aria-label={t('dash.progressLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={t('dash.progressText', {done: numeral(done, locale), total: numeral(total, locale)})}><div style={{width: `${pct}%`}}/></div>
       <p className="muted">{total ? t('dash.remaining', {count: numeral(today.length, locale)}) : t('dash.addFirst')}</p>
       <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b>{numeral(minutes, locale)} {t('unit.minuteShort')}</b></a></div>
@@ -68,8 +70,8 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
           <span className="week-stat"><b>{t('dash.tasksDone', {count: numeral(week.tasksDone, locale)})}</b></span>
           <span className="week-stat"><b>{t('dash.perDay', {minutes: numeral(week.averageMinutes, locale)})}</b></span>
         </div>
-        <ul className="week-bars" aria-label={t('dash.barsLabel', {days: numeral(week.days.length, locale)})}>
-          {week.days.map((day) => <li key={day.date} className={`week-bar ${day.focusMinutes ? '' : 'is-empty'} ${day.date === date ? 'is-today' : ''}`}>
+        <ul className={`week-bars${animateBars ? ' is-animated' : ''}`} aria-label={t('dash.barsLabel', {days: numeral(week.days.length, locale)})}>
+          {week.days.map((day, index) => <li key={day.date} className={`week-bar ${day.focusMinutes ? '' : 'is-empty'} ${day.date === date ? 'is-today' : ''}`} style={{'--bar-index': index} as CSSProperties}>
             <b className="week-bar-value" aria-hidden="true">{numeral(day.focusMinutes, locale)}</b>
             <span className="week-bar-track" aria-hidden="true"><i style={{height: `${Math.round(100 * day.focusMinutes / busiest)}%`}}/></span>
             <small aria-hidden="true">{day.date === date ? t('common.today') : weekday(day.date, locale)}</small>

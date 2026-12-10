@@ -1,19 +1,14 @@
 // Splash policy: once per app open, never for people who ask for less motion.
 // Pure helpers so the rules are unit-tested without a DOM (test/splash.test.mjs).
+import {prefersReducedMotion} from './motion.ts';
+
+export {prefersReducedMotion};
 export const splashDuration = 1_800;
 export const splashFadeOut = 360;
 
 export type SplashState = {shown: boolean; reducedMotion: boolean};
 
 export const shouldPlaySplash = ({shown, reducedMotion}: SplashState): boolean => !shown && !reducedMotion;
-
-export const prefersReducedMotion = (): boolean => {
-  try {
-    return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-  } catch {
-    return false;
-  }
-};
 
 // Module scope, not component state: React re-renders must never replay it.
 let played = false;

@@ -679,6 +679,7 @@ export default function App() {
       {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{t(timer.alert)}</span><button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={timer.clearAlert}><X size={17}/></button></div>}
       {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>{t('header.loadingDay')}</div> : <Empty icon={CircleAlert} title={t('header.offlineTitle')} text={issue || t('header.offlineText')} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>{t('common.retryShort')}</button>}/> : <>
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button></div>}
+        <div key={page} className="page-enter">
         {page === 'home' && <Dashboard
           date={date}
           data={visible}
@@ -694,6 +695,7 @@ export default function App() {
         {page === 'notes' && <Notes notes={visible.notes} tasks={visible.tasks} mutation={noteMutation} seed={seed}/>}
         {page === 'habits' && <Habits habits={visible.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} date={date} tasks={visible.tasks} settings={data.timerSettings} sessions={visible.sessions} mutation={focusMutation}/>}
+        </div>
       </>}
       {showDataMenu && (
         <DataMenu

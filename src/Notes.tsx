@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Bookmark, Hash, Link2, LayoutGrid, NotebookPen, Pencil, Plus, Rows3, Search, Trash2, X} from 'lucide-react';
 import {type Note, type NoteInput, type Task} from './api';
 import {savedText} from './feedback';
@@ -7,6 +7,7 @@ import {dayKey, shortDay} from './time';
 import {isPinned, prunePins, readPins, togglePin as flipPin, writePins} from './pins';
 import {sortNotes, noteSorts, readNoteSort, readNoteView, writeNoteSort, writeNoteView, type NoteSort, type NotesView} from './notesView';
 import {linkFor, pruneLinks, readLinks, setNoteLink, writeLinks, type NoteLinks} from './links';
+import {prefersReducedMotion} from './motion';
 import {ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useFormDraft, useSubmit} from './ui';
 
 export type NoteMutation = {save: (input: NoteInput, id?: number) => Promise<Note>; remove: (id: number) => Promise<unknown>};
@@ -79,6 +80,24 @@ export function Notes({notes, mutation, tasks = [], seed}: {notes: Note[]; mutat
   const liveLinks = pruneLinks(links, notes, tasks);
   const matches = notes.filter((note) => (!chosen || note.tags.includes(chosen)) && (!search || normalize(`${note.title} ${note.body} ${note.tags.join(' ')}`).includes(search)));
   const shown = sortNotes(matches, livePins, sort, locale);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rects = useRef(new Map<number, number>());
+  // E9: when a pin or the sort mode moves a card, it glides instead of jumping.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const nodes = Array.from(list.querySelectorAll<HTMLElement>('[data-note-id]'));
+    const reduced = prefersReducedMotion();
+    for (const node of nodes) {
+      const id = Number(node.dataset.noteId);
+      const before = rects.current.get(id);
+      if (before === undefined || reduced) continue;
+      const dy = before - node.getBoundingClientRect().top;
+      if (Math.abs(dy) > 2) node.animate([{transform: `translateY(${dy}px)`}, {transform: 'none'}], {duration: 220, easing: 'ease-out'});
+    }
+    rects.current = new Map(nodes.map((node) => [Number(node.dataset.noteId), node.getBoundingClientRect().top]));
+  }, [pins, sort, view, query, tag, shown.length]);
+
   const pin = (id: number) => setPins((before) => writePins(flipPin(prunePins(before, notes), id)));
   const linkNote = (noteId: number, taskId: number | null) => setLinks((before) => writeLinks(setNoteLink(pruneLinks(before, notes, tasks), noteId, taskId)));
   useEffect(() => {
@@ -102,7 +121,7 @@ export function Notes({notes, mutation, tasks = [], seed}: {notes: Note[]; mutat
         {view === 'compact' ? t('notes.viewCards') : t('notes.viewCompact')}
       </button>
     </div>
-    {shown.length ? <ul className={`items note-grid${view === 'compact' ? ' is-compact' : ''}`}>{shown.map((note) => {
+    {shown.length ? <ul ref={listRef} className={`items note-grid${view === 'compact' ? ' is-compact' : ''}`}>{shown.map((note) => {
       const pending = note.id < 0;
       const pinned = !pending && isPinned(livePins, note.id);
       const label = note.title || t('notes.untitled');
