@@ -340,7 +340,9 @@ test('focus sessions link to tasks, survive deletion, and keep the link through 
   assert.equal(backup.version, 2);
   assert.equal(backup.data.sessions.find(({id}) => id === 'kept').taskId, kept.id);
 
-  await post('/backup/import?date=2024-03-01', backup, 200);
+  const imported = await post('/backup/import?date=2024-03-01', backup, 200);
+  assert.match(imported.safetyCopy, /^pre-restore-.*\.sqlite$/u, 'a safety copy is written before the import');
+  assert.ok((await get('/backups')).some(({name}) => name === imported.safetyCopy), 'and it is listed for restoring');
   const [restoredTask] = (await get('/tasks')).filter(({title}) => title === 'مهمة محفوظة');
   assert.ok(restoredTask && restoredTask.id !== kept.id);
   const restoredSession = (await get('/sessions')).find(({id}) => id === 'kept');

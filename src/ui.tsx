@@ -3,6 +3,7 @@ import {Check, LoaderCircle, X, type LucideIcon} from 'lucide-react';
 import {errorText} from './feedback';
 import {useT} from './i18n/provider';
 import {useNotices} from './notices';
+import {clearDraft, isEmptyDraft, readDraft, writeDraft, type DraftFields} from './drafts';
 
 export function Empty({icon: Icon, title, text, action}: {icon: LucideIcon; title: string; text: string; action?: ReactNode}) {
   return <div className="empty panel"><span className="empty-icon"><Icon size={24} strokeWidth={1.7}/></span><h3>{title}</h3><p>{text}</p>{action}</div>;
@@ -103,8 +104,8 @@ export function Label({id, text, hint, children}: {id: string; text: string; hin
   return <div className="field"><label htmlFor={id}>{text}</label>{children}{hint && <small className="muted">{hint}</small>}</div>;
 }
 
-export function CheckButton({done, busy, onClick, label}: {done: boolean; busy?: boolean; onClick: () => void; label: string}) {
-  return <button type="button" aria-pressed={done} aria-label={label} disabled={busy} className={`check-button ${done ? 'checked' : ''}`} onClick={onClick}>
+export function CheckButton({done, busy, disabled, onClick, label}: {done: boolean; busy?: boolean; disabled?: boolean; onClick: () => void; label: string}) {
+  return <button type="button" aria-pressed={done} aria-label={label} disabled={busy || disabled} className={`check-button ${done ? 'checked' : ''}`} onClick={onClick}>
     {busy ? <LoaderCircle size={17} className="spin"/> : done ? <Check size={17} strokeWidth={2.6}/> : <span/>}
   </button>;
 }
@@ -113,3 +114,67 @@ export const form = (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault();
   return new FormData(event.currentTarget);
 };
+
+/** Warns before a reload or tab close while unsaved text would be lost. */
+export function useBeforeUnload(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const handler = (event: BeforeUnloadEvent) => {event.preventDefault(); event.returnValue = '';};
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [active]);
+}
+
+/** Fields captured from a form element as plain strings. */
+export function formFields(element: HTMLFormElement): DraftFields {
+  const fields: DraftFields = {};
+  new FormData(element).forEach((value, name) => {
+    if (typeof value === 'string') fields[name] = value;
+  });
+  return fields;
+}
+
+/**
+ * Autosaves a form under a draft key and restores it on the next open. Only new
+ * rows use it, so a stale draft can never overwrite something saved earlier.
+ */
+export function useFormDraft(key: string, enabled = true) {
+  const [seed, setSeed] = useState<DraftFields | null>(() => (enabled ? readDraft(key) : null));
+  const [dirty, setDirty] = useState(Boolean(seed));
+  // Bumping the version remounts the form, so the defaults drop back to empty.
+  const [version, setVersion] = useState(0);
+  useBeforeUnload(dirty);
+
+  const capture = (element: HTMLFormElement) => {
+    const fields = formFields(element);
+    if (isEmptyDraft(fields)) {
+      clearDraft(key);
+      setDirty(false);
+      return;
+    }
+    writeDraft(key, fields);
+    setDirty(true);
+  };
+  const clear = () => {
+    clearDraft(key);
+    setSeed(null);
+    setDirty(false);
+    setVersion((value) => value + 1);
+  };
+  return {restored: seed ?? {}, hasRestored: Boolean(seed), version, capture, clear};
+}
+
+/**
+ * Typed confirmation for destructive actions: the danger button stays disabled
+ * until the translated keyword is typed exactly.
+ */
+export function DangerConfirm({word, value, onChange, id}: {word: string; value: string; onChange: (value: string) => void; id: string}) {
+  const {t} = useT();
+  return <div className="field">
+    <label htmlFor={id}>{t('ui.typeToConfirm', {word})}</label>
+    <input id={id} dir="auto" value={value} onChange={(event) => onChange(event.target.value)} autoComplete="off" spellCheck={false}/>
+    <small className="muted">{t('ui.typeToConfirmHint')}</small>
+  </div>;
+}
+
+export const confirmMatches = (typed: string, word: string) => typed.trim().toLocaleLowerCase() === word.trim().toLocaleLowerCase();

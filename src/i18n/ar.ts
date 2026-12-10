@@ -34,6 +34,20 @@ export const ar = {
   'common.retryShort': 'إعادة المحاولة',
   'common.retryAction': 'أعد المحاولة',
   'common.hideNotice': 'إخفاء التنبيه',
+  'common.undo': 'تراجع',
+  'undo.restored': 'أُلغي الحذف.',
+  'undo.failed': 'تعذّر تأكيد الحذف، أُعيد العنصر.',
+  'undo.queued': 'سيُنفَّذ الحذف عند عودة الاتصال.',
+  'draft.restored': 'استُعيدت مسودة غير منشورة من هذا الجهاز.',
+  'draft.discard': 'ابدأ من جديد',
+  'offline.bar': 'أنت غير متصل. التغييرات الجديدة تُحفظ وتُرسل عند عودة الاتصال.',
+  'offline.pending': '{count} بانتظار الإرسال',
+  'offline.retry': 'أعد المحاولة',
+  'offline.back': 'عاد الاتصال.',
+  'offline.queued': 'حُفظت دون اتصال وستُرسل تلقائيًا.',
+  'offline.synced': 'أُرسل {count} عنصرًا معلّقًا.',
+  'offline.dropped': 'تعذّر إرسال عنصر معلّق فحُذف من الطابور.',
+  'offline.pendingBadge': 'بانتظار الاتصال',
   'common.today': 'اليوم',
   'unit.minuteShort': 'د',
   'unit.minute': 'دقيقة',
@@ -90,6 +104,8 @@ export const ar = {
   'backup.exportedAt': 'تاريخ التصدير:',
   'backup.confirmAction': 'تأكيد الاستبدال',
   'backup.importing': 'جارٍ الاستيراد…',
+  'backup.importSafeHint': 'إن فشل الاستيراد فلن تتغيّر بياناتك.',
+  'backup.safetyCreated': 'أُنشئت نسخة أمان قبل الاستيراد: {name}',
 
   // Data menu
   'menu.title': 'البيانات والنسخ',
@@ -337,7 +353,10 @@ export const ar = {
 
   // Shared UI
   'ui.deleteTitle': 'حذف العنصر؟',
-  'ui.deleteBody': 'سيُحذف «{name}» نهائيًا.',
+  'ui.deleteBody': 'سيُحذف «{name}» نهائيًا. لديك ١٠ ثوانٍ للتراجع.',
+  'ui.typeToConfirm': 'اكتب {word} للتأكيد',
+  'ui.typeToConfirmHint': 'لا يمكن التراجع عن هذا الإجراء.',
+  'confirm.word': 'تأكيد',
   'notice.region': 'تنبيهات التطبيق',
 
   // Errors coming from the client itself

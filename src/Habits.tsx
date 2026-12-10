@@ -49,6 +49,6 @@ export function Habits({habits, date, mutation}: {habits: Habit[]; date: string;
     <div className="page-intro flex items-start justify-between gap-3"><div><h1>{t('habits.title')}</h1><p>{t('habits.text')}</p></div><button className="button primary" type="button" onClick={() => setEdit('new')}><Plus size={18}/>{t('habits.new')}</button></div>
     {habits.length ? <><div className="panel habit-summary"><Sprout size={22}/><span>{t('habits.summary')}</span><strong>{t('habits.of', {done: numeral(done, locale), total: numeral(habits.length, locale)})}</strong></div><ul className="items">{habits.map((habit) => <HabitCard key={habit.id} habit={habit} date={date} mutation={mutation} onEdit={() => setEdit(habit)} onDelete={() => setDeleting(habit)}/>)}</ul></> : <Empty icon={Sprout} title={t('habits.empty')} text={t('habits.emptyText')} action={<button className="button secondary" type="button" onClick={() => setEdit('new')}><Plus size={17}/>{t('habits.add')}</button>}/>}
     {edit && <HabitEditor habit={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} save={mutation.save}/>}
-    {deleting && <ConfirmDelete name={deleting.name} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)} success={savedText('habit', 'deleted', locale)}/>}
+    {deleting && <ConfirmDelete name={deleting.name} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
   </div>;
 }

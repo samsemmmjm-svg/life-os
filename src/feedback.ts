@@ -3,7 +3,8 @@
 import {translate, type Key, type Locale} from './i18n/index.ts';
 
 export type NoticeTone = 'success' | 'error';
-export type Notice = {id: string; tone: NoticeTone; text: string};
+export type NoticeAction = {label: string; run: () => void};
+export type Notice = {id: string; tone: NoticeTone; text: string; action?: NoticeAction};
 
 export const noticeLimit = 2;
 

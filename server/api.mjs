@@ -308,10 +308,14 @@ export function createApiRouter(store, options = {}) {
   router.post('/backup/import', (req, res) => {
     const body = objectBody(req);
     const asOf = viewDay(req);
+    // A6: a safety copy is written before anything is replaced; the import itself
+    // runs in a transaction, so a failure leaves the data untouched.
+    const safety = store.createSafetyCopy();
     const summary = store.importBackup(body, asOf);
     res.json({
       imported: true,
       summary,
+      safetyCopy: safety.name,
     });
   });
 

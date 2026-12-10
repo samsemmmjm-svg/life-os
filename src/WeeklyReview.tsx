@@ -2,7 +2,8 @@ import {useState} from 'react';
 import {type Data, type Note, type NoteInput} from './api';
 import {useT} from './i18n/provider';
 import {numeral, shortDay} from './time';
-import {FormError, Label, SectionTitle, SubmitButton, useSubmit} from './ui';
+import {useBeforeUnload, FormError, Label, SectionTitle, SubmitButton, useSubmit} from './ui';
+import {clearDraft, readDraft, writeDraft} from './drafts';
 import {reviewNote, weeklySummary} from './weeklyReview';
 
 /**
@@ -11,9 +12,16 @@ import {reviewNote, weeklySummary} from './weeklyReview';
  */
 export function WeeklyReview({date, data, save}: {date: string; data: Data; save: (input: NoteInput) => Promise<Note>}) {
   const {t, locale} = useT();
-  const [text, setText] = useState('');
+  const reviewKey = 'weekly.review';
+  const [text, setText] = useState(() => readDraft(reviewKey)?.text ?? '');
   const summary = weeklySummary(data, date);
-  const submit = useSubmit(() => setText(''));
+  useBeforeUnload(Boolean(text.trim()));
+  const submit = useSubmit(() => {setText(''); clearDraft(reviewKey);});
+  const change = (value: string) => {
+    setText(value);
+    if (value.trim()) writeDraft(reviewKey, {text: value});
+    else clearDraft(reviewKey);
+  };
   const range = `${shortDay(summary.start, locale)} – ${shortDay(summary.end, locale)}`;
   const title = t('weekly.noteTitle', {start: shortDay(summary.start, locale), end: shortDay(summary.end, locale)});
   const line = t('weekly.summaryLine', {
@@ -43,7 +51,7 @@ export function WeeklyReview({date, data, save}: {date: string; data: Data; save
         void submit.run(() => save(reviewNote({title, text, summary: line})), t('weekly.saved'));
       }}>
         <Label id="weekly-note" text={t('weekly.field')} hint={t('weekly.fieldHint')}>
-          <textarea id="weekly-note" name="review" dir="auto" rows={3} maxLength={2000} value={text} placeholder={t('weekly.placeholder')} onChange={(event) => setText(event.target.value)}/>
+          <textarea id="weekly-note" name="review" dir="auto" rows={3} maxLength={2000} value={text} placeholder={t('weekly.placeholder')} onChange={(event) => change(event.target.value)}/>
         </Label>
         <FormError error={submit.error}/>
         <div className="form-actions">
