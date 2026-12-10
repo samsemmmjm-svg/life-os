@@ -20,17 +20,18 @@ import {Splash} from './Splash';
 import {NoticeList, useNotices} from './notices';
 import {CommandPalette} from './CommandPalette';
 import {EveningReview} from './EveningReview';
+import {Stats} from './Stats';
 import {changedSince, readVisit, shouldSummarize, writeVisit} from './visit';
 import {hideKey, pendingKey, showKey, undoWindow, visibleData, type UndoEntity} from './undo';
 import {dequeue, enqueue, isOfflineError, readOutbox, writeOutbox, type OutboxKind, type OutboxOp} from './outbox';
 
-type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus';
+type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus' | 'stats';
 const links: {id: Page; label: Key; short: Key; icon: LucideIcon}[] = [
   {id: 'home', label: 'nav.home', short: 'nav.short.home', icon: House}, {id: 'tasks', label: 'nav.tasks', short: 'nav.short.tasks', icon: ClipboardList},
   {id: 'notes', label: 'nav.notes', short: 'nav.short.notes', icon: NotebookPen}, {id: 'habits', label: 'nav.habits', short: 'nav.short.habits', icon: Sprout},
   {id: 'focus', label: 'nav.focus', short: 'nav.short.focus', icon: Timer},
 ];
-const readPage = () => links.find(({id}) => `#${id}` === location.hash)?.id ?? 'home';
+const readPage = (): Page => location.hash === '#stats' ? 'stats' : links.find(({id}) => `#${id}` === location.hash)?.id ?? 'home';
 
 type InstallPrompt = Event & {prompt(): Promise<unknown>; userChoice: Promise<{outcome: 'accepted' | 'dismissed'}>};
 
@@ -695,6 +696,7 @@ export default function App() {
         {page === 'notes' && <Notes notes={visible.notes} tasks={visible.tasks} mutation={noteMutation} seed={seed}/>}
         {page === 'habits' && <Habits habits={visible.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} date={date} tasks={visible.tasks} settings={data.timerSettings} sessions={visible.sessions} mutation={focusMutation}/>}
+        {page === 'stats' && <Stats date={date} data={visible}/>}
         </div>
       </>}
       {showDataMenu && (
