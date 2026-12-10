@@ -25,19 +25,21 @@ export type WeeklySummary = {
 export const inRange = (date: string, start: string, end: string) => date >= start && date <= end;
 
 /**
- * Rolls up the same seven days that `weekStats` draws, plus the open-task and
+ * Rolls up the same window that `weekStats` draws, plus the open-task and
  * habit-check-in counts the review note talks about. Nothing is stored here:
- * every number is derived from the data already in SQLite.
+ * every number is derived from the data already in SQLite. Passing `start`
+ * makes it a calendar week (up to `end`); omitting it keeps the rolling seven
+ * days that the dashboard bars use.
  */
-export function weeklySummary(data: {sessions: SessionLike[]; tasks: TaskLike[]; habits: HabitLike[]}, end: string): WeeklySummary {
-  const start = shiftDay(end, -(reviewDays - 1));
-  const focus = data.sessions.filter((session) => session.kind === 'focus' && inRange(session.date, start, end));
+export function weeklySummary(data: {sessions: SessionLike[]; tasks: TaskLike[]; habits: HabitLike[]}, end: string, start?: string): WeeklySummary {
+  const from = start ?? shiftDay(end, -(reviewDays - 1));
+  const focus = data.sessions.filter((session) => session.kind === 'focus' && inRange(session.date, from, end));
   return {
-    start,
+    start: from,
     end,
-    tasksDone: data.tasks.filter((task) => task.status === 'done' && task.completedDate !== null && inRange(task.completedDate, start, end)).length,
+    tasksDone: data.tasks.filter((task) => task.status === 'done' && task.completedDate !== null && inRange(task.completedDate, from, end)).length,
     tasksOpen: data.tasks.filter((task) => task.status !== 'done').length,
-    habitsLogged: data.habits.reduce((sum, habit) => sum + habit.days.filter((day) => day.done && inRange(day.date, start, end)).length, 0),
+    habitsLogged: data.habits.reduce((sum, habit) => sum + habit.days.filter((day) => day.done && inRange(day.date, from, end)).length, 0),
     habitsTotal: data.habits.length,
     focusMinutes: focus.reduce((sum, session) => sum + session.minutes, 0),
     focusSessions: focus.length,

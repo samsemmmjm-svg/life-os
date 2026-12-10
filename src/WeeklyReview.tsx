@@ -9,6 +9,7 @@ import {progress, readGoals, totalsBetween} from './insights';
 import {cleanGoals, planForWeek, planGoalLimit, planGoals, planSection, readPlan, weekStart, writePlan} from './plan';
 import {shiftDay} from './time';
 import {useNotices} from './notices';
+import {readWeekStart, weekStartOf} from './weekStart';
 
 /**
  * Weekly review card: the week's numbers plus a note that is saved through the
@@ -19,7 +20,8 @@ export function WeeklyReview({date, data, save, onPlanSaved}: {date: string; dat
   const {notify} = useNotices();
   const reviewKey = 'weekly.review';
   const [text, setText] = useState(() => readDraft(reviewKey)?.text ?? '');
-  const summary = weeklySummary(data, date);
+  const weekStartDay = readWeekStart();
+  const summary = weeklySummary(data, date, weekStartOf(date, weekStartDay));
   useBeforeUnload(Boolean(text.trim()));
   const [saved, setSaved] = useState(false);
   const submit = useSubmit(() => {
@@ -28,10 +30,10 @@ export function WeeklyReview({date, data, save, onPlanSaved}: {date: string; dat
     setSaved(true);
     window.setTimeout(() => setSaved(false), 900);
   });
-  const nextWeek = weekStart(shiftDay(date, 7));
+  const nextWeek = weekStart(shiftDay(date, 7), weekStartDay);
   const [goals, setGoals] = useState<string[]>(() => {
     const saved = readPlan();
-    const seeded = planForWeek(saved, shiftDay(date, 7));
+    const seeded = planForWeek(saved, shiftDay(date, 7), weekStartDay);
     return Array.from({length: planGoals}, (_, index) => seeded[index] ?? '');
   });
   const goalValue = (index: number) => goals[index] ?? '';

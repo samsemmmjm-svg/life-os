@@ -58,6 +58,9 @@ svg { flex: none; }
 .header-actions { display: flex; align-items: center; gap: .45rem; min-width: 0; }
 .desktop-actions { display: flex; align-items: center; gap: .45rem; }
 .icon-button.header-menu { display: none; border: 1px solid var(--rule); background: var(--surface-raised); color: var(--text); }
+.sync-block { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .55rem .65rem; border: 1px solid var(--rule); border-radius: .55rem; background: var(--field); }
+.sync-block strong { font-size: .88rem; }
+.sync-block p { margin: .1rem 0 0; font-size: .78rem; }
 .menu-actions { display: grid; gap: .5rem; }
 .menu-button { display: flex; align-items: center; gap: .68rem; width: 100%; min-height: 58px; padding: .62rem .72rem; text-align: start; color: var(--text); background: var(--surface-raised); border: 1px solid var(--rule); border-radius: .62rem; }
 .menu-button:hover:not(:disabled) { border-color: var(--accent); }

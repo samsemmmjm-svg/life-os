@@ -1,5 +1,7 @@
 // The three goals kept with a weekly review. Stored on the device (like pins),
 // and mirrored into the review note so they survive in the data too.
+import {defaultWeekStart, weekStartOf, type WeekStart} from './weekStart.ts';
+
 export const planKey = 'masar.plan.v1';
 export const planGoalLimit = 120;
 export const planGoals = 3;
@@ -19,13 +21,8 @@ const store = (): PlanStorage | null => {
 export const cleanGoals = (goals: string[]): string[] =>
   goals.map((goal) => goal.trim().slice(0, planGoalLimit)).filter(Boolean).slice(0, planGoals);
 
-/** Monday-based week start for a `YYYY-MM-DD` day. */
-export function weekStart(date: string): string {
-  const value = new Date(`${date}T12:00:00`);
-  const offset = (value.getDay() + 6) % 7;
-  value.setDate(value.getDate() - offset);
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
-}
+/** Start of the week that contains a `YYYY-MM-DD` day (Monday unless chosen otherwise). */
+export const weekStart = (date: string, start: WeekStart = defaultWeekStart): string => weekStartOf(date, start);
 
 export function parsePlan(raw: string | null): WeekPlan | null {
   if (!raw) return null;
@@ -64,7 +61,8 @@ export function writePlan(plan: WeekPlan | null, storage: PlanStorage | null = s
 }
 
 /** Goals only count while they belong to the week of `date`. */
-export const planForWeek = (plan: WeekPlan | null, date: string) => plan && plan.week === weekStart(date) ? plan.goals : [];
+export const planForWeek = (plan: WeekPlan | null, date: string, start: WeekStart = defaultWeekStart) =>
+  plan && plan.week === weekStart(date, start) ? plan.goals : [];
 
 /** Plain-text block appended to the weekly review note. */
 export const planSection = (goals: string[]) => cleanGoals(goals).map((goal, index) => `${index + 1}. ${goal}`).join('\n');
