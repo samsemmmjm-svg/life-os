@@ -1,9 +1,11 @@
-import {useCallback, useEffect, useState} from 'react';
-import {api, kindName, type Session, type SessionKind} from './api';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {api, ApiError, kindName, type Session, type SessionKind} from './api';
 import {dayKey} from './time';
 
 const timerKey = 'masar.timer.v1';
 const queueKey = 'masar.sessions.pending.v1';
+const attemptsKey = 'masar.sessions.attempts.v1';
+const maxAttempts = 5;
 let audio: AudioContext | undefined;
 
 type State = {kind: SessionKind; minutes: number; remaining: number; deadline: number | null; id: string | null; taskId: number | null};
@@ -43,18 +45,39 @@ export function usePomodoro(onSaved: (session: Session) => void) {
   const [saveError, setSaveError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [alert, setAlert] = useState('');
+  const [stuckId, setStuckId] = useState<string | null>(null);
+  const attempts = useRef<Record<string, {count: number; permanent: boolean}>>(read(attemptsKey, {}));
   const remember = useCallback((next: State) => { write(timerKey, next); setState(next); }, []);
   const entry = pending[0];
+  const rememberAttempts = useCallback((next: Record<string, {count: number; permanent: boolean}>) => {
+    attempts.current = next;
+    write(attemptsKey, next);
+  }, []);
   useEffect(() => {
     if (!entry) return;
     const controller = new AbortController();
+    let timer: number | undefined;
     api<Session>('/sessions', 'POST', entry, controller.signal).then((saved) => {
       if (controller.signal.aborted) return;
-      onSaved(saved); setSaveError(false);
+      onSaved(saved); setSaveError(false); setStuckId(null);
+      if (attempts.current[entry.id]) {
+        const next = {...attempts.current};
+        delete next[entry.id];
+        rememberAttempts(next);
+      }
       setPending((items) => {const next = items.filter(({id}) => id !== entry.id); write(queueKey, next); return next;});
-    }).catch(() => {if (!controller.signal.aborted) setSaveError(true);});
-    return () => controller.abort();
-  }, [entry, onSaved, retry]);
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      // 4xx (except throttling) will never succeed on retry, so stop after the first attempt.
+      const permanent = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429;
+      const count = (attempts.current[entry.id]?.count ?? 0) + 1;
+      rememberAttempts({...attempts.current, [entry.id]: {count, permanent}});
+      setSaveError(true);
+      if (permanent || count >= maxAttempts) setStuckId(entry.id);
+      else timer = window.setTimeout(() => setRetry((value) => value + 1), Math.min(30_000, 1_500 * 2 ** (count - 1)));
+    });
+    return () => {controller.abort(); if (timer) window.clearTimeout(timer);};
+  }, [entry, onSaved, rememberAttempts, retry]);
   useEffect(() => {
     const wake = () => {setNow(Date.now()); if (navigator.onLine) setRetry((value) => value + 1);};
     document.addEventListener('visibilitychange', wake);
@@ -82,7 +105,25 @@ export function usePomodoro(onSaved: (session: Session) => void) {
   const remaining = state.deadline === null ? state.remaining : Math.max(0, state.deadline - now);
   return {
     state, remaining, running: state.deadline !== null, alert, pendingCount: pending.length, saveError,
-    clearAlert: () => setAlert(''), retry: () => setRetry((value) => value + 1),
+    stuck: entry !== undefined && stuckId === entry.id,
+    clearAlert: () => setAlert(''),
+    retry() {
+      if (entry) {
+        const next = {...attempts.current};
+        delete next[entry.id];
+        rememberAttempts(next);
+      }
+      setStuckId(null); setSaveError(false);
+      setRetry((value) => value + 1);
+    },
+    discard() {
+      if (!entry) return;
+      const next = {...attempts.current};
+      delete next[entry.id];
+      rememberAttempts(next);
+      setStuckId(null); setSaveError(false);
+      setPending((items) => {const remaining = items.filter(({id}) => id !== entry.id); write(queueKey, remaining); return remaining;});
+    },
     start(minutes: number) {
       if (state.deadline !== null) return;
       unlockSound(); setAlert('');

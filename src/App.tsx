@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
-import {BellRing, CircleAlert, ClipboardList, Download, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
+import {BellRing, CircleAlert, ClipboardList, Database, Download, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
+import {Backups} from './Backups';
 import {Dashboard} from './Dashboard';
 import {Tasks} from './Tasks';
 import {Notes} from './Notes';
@@ -156,6 +157,9 @@ export default function App() {
   const [issue, setIssue] = useState('');
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
+  const [weakPasscode, setWeakPasscode] = useState(false);
+  const [passcodeNotice, setPasscodeNotice] = useState(true);
+  const [showBackups, setShowBackups] = useState(false);
   const [revision, setRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -202,6 +206,7 @@ export default function App() {
           return;
         }
         setLocked(false);
+        setWeakPasscode(Boolean(status.weakPasscode));
         const payload = await api<Data>(listFor('/bootstrap', date), 'GET', undefined, controller.signal);
         if (controller.signal.aborted) return;
         setData(payload);
@@ -429,6 +434,10 @@ export default function App() {
               {importing ? <LoaderCircle className="spin" size={17}/> : <FileUp size={17}/>}
               <span>استيراد</span>
             </button>
+            <button type="button" className="button secondary" onClick={() => setShowBackups(true)} disabled={exporting || importing} title="النسخ الاحتياطية التلقائية والاستعادة">
+              <Database size={17}/>
+              <span>النسخ</span>
+            </button>
           </>
         )}
         <Install/>
@@ -447,6 +456,13 @@ export default function App() {
           <button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={() => setBackupNotice(null)}><X size={17}/></button>
         </div>
       )}
+      {weakPasscode && passcodeNotice && !locked && (
+        <div className="notice top-notice" role="alert">
+          <KeyRound size={19}/>
+          <span>تستخدم رمز الدخول الافتراضي. اضبط <code>LIFE_OS_PASSCODE</code> برمز من 8 أحرف على الأقل قبل فتح التطبيق لشبكة مشتركة.</span>
+          <button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={() => setPasscodeNotice(false)}><X size={17}/></button>
+        </div>
+      )}
       {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{timer.alert}</span><button type="button" className="icon-button" aria-label="إخفاء التنبيه" onClick={timer.clearAlert}><X size={17}/></button></div>}
       {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>جارٍ تحميل يومك…</div> : <Empty icon={CircleAlert} title="تعذّر الاتصال بالخادم المحلي" text={issue || 'شغّل التطبيق ثم أعد المحاولة.'} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>إعادة المحاولة</button>}/> : <>
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>أعد المحاولة</button></div>}
@@ -456,6 +472,12 @@ export default function App() {
         {page === 'habits' && <Habits habits={data.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} date={date} tasks={data.tasks} settings={data.timerSettings} sessions={data.sessions} mutation={focusMutation}/>}
       </>}
+      {showBackups && (
+        <Backups
+          onClose={() => setShowBackups(false)}
+          onRestored={() => {setShowBackups(false); setBackupNotice({type: 'success', text: 'تمت استعادة النسخة الاحتياطية. حدّث الصفحة إن ظهرت بيانات قديمة.'}); reload();}}
+        />
+      )}
       {pendingImport && (
         <Modal title="تأكيد استيراد النسخة الاحتياطية" onClose={() => !importing && setPendingImport(null)}>
           <div className="form-stack">

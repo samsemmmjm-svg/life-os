@@ -1,5 +1,6 @@
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {Router} from 'express';
+import {InvalidBackupError} from './store.mjs';
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -145,13 +146,38 @@ function sessionInput(input) {
   };
 }
 
-function getPasscode() {
+const DEFAULT_PASSCODE = '1234';
+const MIN_CLOUD_PASSCODE = 8;
+const LOGIN_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const tooManyLogins = 'محاولات دخول كثيرة فاشلة. انتظر قليلًا ثم حاول مرة أخرى.';
+
+export function resolvePasscode() {
   const envCode = process.env.LIFE_OS_PASSCODE ?? process.env.APP_PASSCODE;
   if (typeof envCode === 'string' && envCode.trim().length > 0) {
     return envCode.trim();
   }
-  return '1234';
+  return DEFAULT_PASSCODE;
 }
+
+export const isWeakPasscode = (passcode = resolvePasscode()) => passcode === DEFAULT_PASSCODE || passcode.length < MIN_CLOUD_PASSCODE;
+
+/** Cloud deployments must never fall back to the shared default passcode. */
+export function assertPasscodePolicy(cloud = process.env.CLOUD_DEPLOY === '1') {
+  if (!cloud) return;
+  const passcode = resolvePasscode();
+  if (passcode === DEFAULT_PASSCODE) {
+    throw new Error('CLOUD_DEPLOY=1 يتطلب ضبط LIFE_OS_PASSCODE برمز خاص؛ الرمز الافتراضي 1234 مرفوض.');
+  }
+  if (passcode.length < MIN_CLOUD_PASSCODE) {
+    throw new Error(`CLOUD_DEPLOY=1 يتطلب رمز دخول من ${MIN_CLOUD_PASSCODE} أحرف على الأقل.`);
+  }
+}
+
+const positive = (value, fallback) => {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 1 ? Math.floor(number) : fallback;
+};
 
 function getSigningSecret(passcode) {
   return process.env.LIFE_OS_SESSION_SECRET || `${passcode}:life-os-session-key`;
@@ -192,9 +218,17 @@ function extractToken(req) {
   return '';
 }
 
-export function createApiRouter(store) {
+export function createApiRouter(store, options = {}) {
   const router = Router();
-  const passcode = getPasscode();
+  const passcode = resolvePasscode();
+  const maxAttempts = positive(options.loginAttempts ?? process.env.LIFE_OS_LOGIN_MAX_ATTEMPTS, LOGIN_ATTEMPTS);
+  const windowMs = positive(options.loginWindowMs ?? process.env.LIFE_OS_LOGIN_WINDOW_MS, LOGIN_WINDOW_MS);
+  const failures = new Map();
+
+  const blocked = (res, until) => {
+    res.set('Retry-After', String(Math.max(1, Math.ceil((until - Date.now()) / 1000))));
+    throw new ApiError(429, tooManyLogins);
+  };
 
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -206,15 +240,33 @@ export function createApiRouter(store) {
     res.json({
       protected: true,
       authenticated: verifyToken(token, passcode),
+      weakPasscode: isWeakPasscode(passcode),
     });
   });
 
   router.post('/auth/login', (req, res) => {
+    const client = req.ip || req.socket?.remoteAddress || 'unknown';
+    const nowMs = Date.now();
+    const attempt = failures.get(client);
+    if (attempt?.blockedUntil && attempt.blockedUntil > nowMs) blocked(res, attempt.blockedUntil);
+    if (attempt && (attempt.blockedUntil || nowMs - attempt.firstAt > windowMs)) failures.delete(client);
+    if (failures.size > 500) {
+      for (const [key, value] of failures) {
+        if (!value.blockedUntil || value.blockedUntil <= nowMs) failures.delete(key);
+      }
+    }
+
     const body = objectBody(req);
     const inputCode = text(body.passcode, 'رمز الدخول', 128, {required: true});
     if (!equalSecret(inputCode, passcode)) {
+      const record = failures.get(client) ?? {count: 0, firstAt: nowMs};
+      record.count += 1;
+      if (record.count >= maxAttempts) record.blockedUntil = nowMs + windowMs;
+      failures.set(client, record);
+      if (record.blockedUntil) blocked(res, record.blockedUntil);
       throw new ApiError(401, 'رمز الدخول غير صحيح.');
     }
+    failures.delete(client);
     const token = createToken(passcode);
     res.json({
       authenticated: true,
@@ -260,6 +312,24 @@ export function createApiRouter(store) {
       imported: true,
       summary,
     });
+  });
+
+  router.get('/backups', (_req, res) => res.json(store.listBackups()));
+  router.post('/backups', (req, res) => {
+    objectBody(req);
+    const result = store.createBackup();
+    res.status(result.created ? 201 : 200).json(result);
+  });
+  router.post('/backups/:name/restore', (req, res) => {
+    objectBody(req);
+    let result;
+    try {
+      result = store.restoreBackup(req.params.name);
+    } catch (error) {
+      if (error instanceof InvalidBackupError) bad(error.message);
+      throw error;
+    }
+    res.json(found(result, 'النسخة الاحتياطية غير موجودة.'));
   });
 
   const remove = (parseId, deleteRow, missing) => (req, res) => {
