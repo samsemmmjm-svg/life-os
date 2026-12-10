@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {Hash, NotebookPen, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
 import {type Note, type NoteInput} from './api';
+import {savedText} from './feedback';
 import {dayKey, shortDay} from './time';
 import {ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useSubmit} from './ui';
 
@@ -12,7 +13,7 @@ function NoteEditor({note, onClose, save}: {note?: Note; onClose: () => void; sa
   return <Modal title={note ? 'تعديل الملاحظة' : 'ملاحظة جديدة'} onClose={() => {if (!submit.busy) onClose();}}>
     <form className="form-stack" onSubmit={(event) => {
       const fields = form(event);
-      void submit.run(() => save({title: String(fields.get('title')).trim(), body: String(fields.get('body')).trim(), tags: tagsFrom(String(fields.get('tags')))}, note?.id));
+      void submit.run(() => save({title: String(fields.get('title')).trim(), body: String(fields.get('body')).trim(), tags: tagsFrom(String(fields.get('tags')))}, note?.id), savedText('note', note ? 'updated' : 'created'));
     }}>
       <Label id="note-title" text="العنوان (اختياري)"><input id="note-title" name="title" dir="auto" maxLength={120} defaultValue={note?.title} placeholder="عنوان قصير" autoFocus/></Label>
       <Label id="note-body" text="الملاحظة"><textarea id="note-body" name="body" dir="auto" className="note-textarea" defaultValue={note?.body} rows={7} maxLength={12000} placeholder="دوّن الفكرة كما هي"/></Label>
@@ -27,7 +28,7 @@ export function QuickCapture({save}: {save: Mutation['save']}) {
   const [body, setBody] = useState('');
   const [tags, setTags] = useState('');
   const submit = useSubmit(() => {setBody(''); setTags('');});
-  return <form className="panel capture form-stack" onSubmit={(event) => {event.preventDefault(); if (body.trim()) void submit.run(() => save({title: '', body: body.trim(), tags: tagsFrom(tags)}));}}>
+  return <form className="panel capture form-stack" onSubmit={(event) => {event.preventDefault(); if (body.trim()) void submit.run(() => save({title: '', body: body.trim(), tags: tagsFrom(tags)}), 'أُضيفت الملاحظة إلى صندوق الالتقاط.');}}>
     <div className="capture-heading"><NotebookPen size={21}/><h2>التقاط سريع</h2></div>
     <label className="sr-only" htmlFor="capture-body">فكرة سريعة</label>
     <textarea id="capture-body" dir="auto" placeholder="ما الفكرة التي تريد حفظها الآن؟" rows={3} maxLength={12000} value={body} onChange={(event) => setBody(event.target.value)}/>
@@ -65,6 +66,6 @@ export function Notes({notes, mutation}: {notes: Note[]; mutation: Mutation}) {
       <div className="note-meta"><span>{shortDay(dayKey(new Date(note.updatedAt)))}</span><div className="tag-list">{note.tags.map((name) => <button type="button" className="tag" aria-pressed={chosen === name} key={name} onClick={() => setTag(chosen === name ? '' : name)}><Hash size={12}/><bdi>{name}</bdi></button>)}</div></div>
     </li>)}</ul> : <Empty icon={NotebookPen} title={search || chosen ? 'لا نتائج مطابقة' : 'لا ملاحظات بعد'} text={search || chosen ? 'جرّب كلمة أخرى أو اعرض كل الوسوم.' : 'ابدأ بفكرة قصيرة في صندوق الالتقاط السريع.'}/>}
     {edit && <NoteEditor note={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} save={mutation.save}/>}
-    {deleting && <ConfirmDelete name={deleting.title || 'الملاحظة'} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
+    {deleting && <ConfirmDelete name={deleting.title || 'الملاحظة'} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)} success={savedText('note', 'deleted')}/>}
   </div>;
 }

@@ -584,3 +584,11 @@ test('a corrupt file in the backups folder is listed but never restored', async 
   assertArabicError(await post(`/backups/${corrupt.name}/restore`, {}, 400));
   assert.deepEqual(await get('/tasks'), []);
 });
+
+test('backup endpoints stay behind the passcode gate', async (t) => {
+  const {request} = await fixture(t);
+  assertArabicError(await request('/backups/limits', {status: 401, auth: false}));
+  assertArabicError(await request('/backups', {status: 401, auth: false}));
+  assertArabicError(await request('/backups/life-2026-12-10.sqlite/restore', {method: 'POST', status: 401, body: {}, auth: false}));
+  assert.deepEqual(await request('/backups/limits'), {daily: 7, safety: 2});
+});
