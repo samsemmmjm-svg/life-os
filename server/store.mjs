@@ -75,8 +75,7 @@ const indexNames = ['sessions_ended', 'sessions_date', 'sessions_task', 'tasks_s
 
 const dailyBackup = /^life-\d{4}-\d{2}-\d{2}\.sqlite$/u;
 const safetyBackup = /^pre-restore-[0-9A-Za-z-]+\.sqlite$/u;
-const DAILY_BACKUPS = 7;
-const SAFETY_BACKUPS = 2;
+export const BACKUP_RETENTION = Object.freeze({daily: 7, safety: 2});
 
 export class InvalidBackupError extends Error {}
 
@@ -222,7 +221,7 @@ export async function openStore(filePath) {
   function pruneBackups() {
     const names = backupFiles();
     const stale = (pattern, keep) => names.filter((name) => pattern.test(name)).sort().reverse().slice(keep);
-    for (const name of [...stale(dailyBackup, DAILY_BACKUPS), ...stale(safetyBackup, SAFETY_BACKUPS)]) {
+    for (const name of [...stale(dailyBackup, BACKUP_RETENTION.daily), ...stale(safetyBackup, BACKUP_RETENTION.safety)]) {
       try { unlinkSync(join(backupDir, name)); } catch { /* Another cleanup already removed it. */ }
     }
   }

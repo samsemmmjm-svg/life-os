@@ -539,3 +539,48 @@ test('the database carries the query indexes without bumping the schema version'
     db.close();
   }
 });
+
+test('backup limits are published and the undo copy restores the previous state', async (t) => {
+  const {get, post, remove} = await fixture(t);
+  assert.deepEqual(await get('/backups/limits'), {daily: 7, safety: 2});
+
+  const task = await post('/tasks', {title: 'مهمة تعود'});
+  await post('/backups', {}, 201);
+  const [daily] = await get('/backups');
+  assert.equal(daily.kind, 'daily');
+
+  await remove(`/tasks/${task.id}`);
+  assert.deepEqual(await get('/tasks'), []);
+  const restored = await post(`/backups/${daily.name}/restore`, {}, 200);
+  assert.deepEqual((await get('/tasks')).map(({title}) => title), ['مهمة تعود']);
+
+  // Undo: the safety copy captured the state right before the restore.
+  const list = await get('/backups');
+  assert.equal(list[0].kind, 'daily');
+  assert.equal(list[1].kind, 'pre-restore');
+  assert.equal(list[1].name, restored.safetyCopy);
+  assert.deepEqual(list[1].counts, {tasks: 0, notes: 0, habits: 0, sessions: 0});
+  await post(`/backups/${restored.safetyCopy}/restore`, {}, 200);
+  assert.deepEqual(await get('/tasks'), []);
+
+  // Repeated restores keep at most two safety copies.
+  for (let index = 0; index < 3; index += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await post(`/backups/${daily.name}/restore`, {}, 200);
+  }
+  assert.equal((await get('/backups')).filter(({kind}) => kind === 'pre-restore').length, 2);
+  assert.equal((await get('/backups')).filter(({kind}) => kind === 'daily').length, 1);
+});
+
+test('a corrupt file in the backups folder is listed but never restored', async (t) => {
+  const {dir, get, post} = await fixture(t);
+  await mkdir(join(dir, 'backups'), {recursive: true});
+  await writeFile(join(dir, 'backups', 'life-2020-01-05.sqlite'), 'still not a database');
+  const list = await get('/backups');
+  const corrupt = list.find(({name}) => name === 'life-2020-01-05.sqlite');
+  assert.ok(corrupt, 'corrupt backup should still be listed');
+  assert.equal(corrupt.counts, null);
+  assert.ok(corrupt.size > 0);
+  assertArabicError(await post(`/backups/${corrupt.name}/restore`, {}, 400));
+  assert.deepEqual(await get('/tasks'), []);
+});

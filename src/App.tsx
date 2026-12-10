@@ -168,6 +168,8 @@ export default function App() {
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [backupNotice, setBackupNotice] = useState<{type: 'success' | 'error'; text: string} | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const exportRef = useRef(false);
+  const importRef = useRef(false);
   const reload = () => setRevision((value) => value + 1);
   const mutate = useCallback((f: (before: Data) => Data) => setData((before) => before ? f(before) : before), []);
   const addSession = useCallback((session: Session) => mutate((before) => ({...before, sessions: putRow(before.sessions, session)})), [mutate]);
@@ -237,24 +239,28 @@ export default function App() {
   };
 
   const exportBackup = async () => {
+    if (exportRef.current) return;
+    exportRef.current = true;
     setExporting(true);
     setBackupNotice(null);
     try {
       const snapshot = await api<unknown>('/backup/export');
+      const fileName = `life-os-backup-${dayKey()}.json`;
       const blob = new Blob([JSON.stringify(snapshot, null, 2)], {type: 'application/json;charset=utf-8'});
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `life-os-backup-${dayKey()}.json`;
+      link.download = fileName;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setBackupNotice({type: 'success', text: 'تم تصدير النسخة الاحتياطية بنجاح.'});
+      setBackupNotice({type: 'success', text: `تم تصدير ${fileName} بنجاح. احفظ الملف خارج الهاتف.`});
     } catch (error) {
       if (handleApiError(error)) return;
       setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر تصدير النسخة الاحتياطية.'});
     } finally {
+      exportRef.current = false;
       setExporting(false);
     }
   };
@@ -273,7 +279,8 @@ export default function App() {
   };
 
   const confirmImport = async () => {
-    if (!pendingImport) return;
+    if (!pendingImport || importRef.current) return;
+    importRef.current = true;
     setImporting(true);
     setBackupNotice(null);
     try {
@@ -296,6 +303,7 @@ export default function App() {
       }
       setBackupNotice({type: 'error', text: error instanceof Error ? error.message : 'تعذّر استيراد النسخة الاحتياطية.'});
     } finally {
+      importRef.current = false;
       setImporting(false);
     }
   };
@@ -500,7 +508,7 @@ export default function App() {
       {showBackups && (
         <Backups
           onClose={() => setShowBackups(false)}
-          onRestored={() => {setShowBackups(false); setBackupNotice({type: 'success', text: 'تمت استعادة النسخة الاحتياطية. حدّث الصفحة إن ظهرت بيانات قديمة.'}); reload();}}
+          onRestored={(message) => {setShowBackups(false); setBackupNotice({type: 'success', text: message}); reload();}}
         />
       )}
       {pendingImport && (

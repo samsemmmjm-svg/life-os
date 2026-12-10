@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {Check, LoaderCircle, X, type LucideIcon} from 'lucide-react';
 
 export function Empty({icon: Icon, title, text, action}: {icon: LucideIcon; title: string; text: string; action?: ReactNode}) {
@@ -37,7 +37,8 @@ export function useSubmit(onDone?: () => void) {
     catch (error) { setError(error instanceof Error ? error.message : 'تعذّر حفظ التغيير.'); }
     finally { running.current = false; setBusy(false); }
   };
-  return {busy, error, run};
+  const reset = useCallback(() => setError(''), []);
+  return {busy, error, run, reset};
 }
 
 export function SubmitButton({busy, children, danger, disabled}: {busy: boolean; children: ReactNode; danger?: boolean; disabled?: boolean}) {

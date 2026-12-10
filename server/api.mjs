@@ -1,6 +1,6 @@
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {Router} from 'express';
-import {InvalidBackupError} from './store.mjs';
+import {BACKUP_RETENTION, InvalidBackupError} from './store.mjs';
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -315,6 +315,7 @@ export function createApiRouter(store, options = {}) {
   });
 
   router.get('/backups', (_req, res) => res.json(store.listBackups()));
+  router.get('/backups/limits', (_req, res) => res.json(BACKUP_RETENTION));
   router.post('/backups', (req, res) => {
     objectBody(req);
     const result = store.createBackup();
