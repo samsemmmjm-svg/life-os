@@ -48,6 +48,7 @@ export const en: Record<Key, string> = {
   'crash.clearCache': 'Clear the cached copy and reload',
   'offline.back': 'Back online.',
   'offline.queued': 'Saved offline; it will be sent automatically.',
+  'offline.queuedEdit': 'The edit is saved locally and will be sent when the connection returns.',
   'offline.synced': '{count} pending items sent.',
   'offline.dropped': 'A pending item could not be sent and was dropped.',
   'offline.pendingBadge': 'Waiting for connection',

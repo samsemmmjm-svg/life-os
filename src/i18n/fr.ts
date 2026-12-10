@@ -48,6 +48,7 @@ export const fr: Record<Key, string> = {
   'crash.clearCache': 'Effacer la copie locale et recharger',
   'offline.back': 'Connexion rétablie.',
   'offline.queued': 'Enregistré hors ligne ; envoi automatique.',
+  'offline.queuedEdit': 'La modification est enregistrée localement et sera envoyée au retour de la connexion.',
   'offline.synced': '{count} éléments en attente envoyés.',
   'offline.dropped': 'Un élément en attente n’a pas pu être envoyé et a été retiré.',
   'offline.pendingBadge': 'En attente de connexion',
