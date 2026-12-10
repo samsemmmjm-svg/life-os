@@ -6,7 +6,7 @@
 
 ![مسار — مساحة لتنظيم يومك](promo/poster.png)
 
-**عرض تعريفي معلّق بالصوت العربي (٣٥ ثانية، عمودي):** [`promo/trailer-vo.mp4`](promo/trailer-vo.mp4) · نسخة صامتة [`promo/trailer.mp4`](promo/trailer.mp4) · [GIF يُشغَّل داخل GitHub](promo/preview.gif) — موشن غرافيك مبني من هوية التطبيق (شعار `src/logo.tsx` وألوان `styles.css`)، لا تسجيل شاشة. كيفية إعادة توليده ولقطات التسجيل الحقيقي في [`promo/README.md`](promo/README.md).
+**عرض تعريفي (٣٥ ثانية، عمودي، تعليق عربي):** يُولَّد محليًا ولا يُحفظ في المستودع — [`promo/README.md`](promo/README.md) يشرح كيف. لا يوجد ملف فيديو ثقيل في git. — موشن غرافيك مبني من هوية التطبيق (شعار `src/logo.tsx` وألوان `styles.css`)، لا تسجيل شاشة. كيفية إعادة توليده ولقطات التسجيل الحقيقي في [`promo/README.md`](promo/README.md).
 
 ## التشغيل خلال دقيقة
 

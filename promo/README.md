@@ -1,17 +1,17 @@
 # عرض «مسار»
 
 ```
-trailer-vo.mp4       ★ النسخة المعلّقة: ٣٤.٦ ثانية · 1080×1920 · تعليق عربي · 1.4MB
-trailer.mp4          نسخة صامتة ٢٧ ثانية (للاستخدام مع موسيقى أو بدون صوت)
-preview.gif          نسخة GIF خفيفة (320px · 8fps) تُعرض داخل README وGitHub
-contact-sheet.png    ست لقطات من الفيديو في ورقة واحدة
-poster.png           ملصق عمودي
-social-preview.png   1280×640 — صورة المشاركة في GitHub
+contact-sheet.png    ست لقطات ثابتة (ملف صغير يُحفظ في المستودع)
+poster.png           ملصق عمودي (يُحفظ)
+social-preview.png   1280×640 — صورة المشاركة في GitHub (تُحفظ)
 render.py            المولّد: يرسم كل إطار برمجيًا ثم يرمّز MP4
 build_vo.py          يبني النسخة المعلّقة: يقيس كل جملة ويمدّ مشهدها بقدرها
-vo/01..06.mp3        جمل التعليق الستّ (المدخلات)
-vo/narration.mp3     التعليق كاملًا في ملف واحد للاستماع والمراجعة
+vo/01..06.mp3        جمل التعليق الستّ (المدخلات، تُحفظ)
 vo/timeline.json     بدايات كل جملة — منه تُحسب مدد المشاهد
+
+# تُولَّد محليًا ولا تُحفظ في git (كبيرة ومشتقّة):
+#   trailer-vo.mp4 (١.٤MB) · trailer.mp4 (٠.٨MB) · preview.gif (١.٦MB) · vo/narration.mp3
+#   للحصول عليها: python3 promo/build_vo.py
 ```
 
 ![لمحات من العرض](contact-sheet.png)
