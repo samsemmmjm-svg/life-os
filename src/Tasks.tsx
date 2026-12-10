@@ -35,7 +35,7 @@ export function TaskRow({task, onEdit, onDelete, onToggle}: {task: Task; onEdit?
   </li>;
 }
 
-function TaskEditor({task, initialStatus, onClose, save}: {task?: Task; initialStatus: Status; onClose: () => void; save: Mutation['save']}) {
+export function TaskEditor({task, initialStatus, onClose, save}: {task?: Task; initialStatus: Status; onClose: () => void; save: Mutation['save']}) {
   const {t, locale} = useT();
   const submit = useSubmit(onClose);
   const statusName = statuses(locale);

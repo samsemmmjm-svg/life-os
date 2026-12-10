@@ -1,15 +1,16 @@
 import {useState} from 'react';
-import {Hash, NotebookPen, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
+import {Bookmark, Hash, NotebookPen, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
 import {type Note, type NoteInput} from './api';
 import {savedText} from './feedback';
 import {useT} from './i18n/provider';
 import {dayKey, shortDay} from './time';
+import {isPinned, prunePins, readPins, sortPinned, togglePin as flipPin, writePins} from './pins';
 import {ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useSubmit} from './ui';
 
-type Mutation = {save: (input: NoteInput, id?: number) => Promise<Note>; remove: (id: number) => Promise<unknown>};
+export type NoteMutation = {save: (input: NoteInput, id?: number) => Promise<Note>; remove: (id: number) => Promise<unknown>};
 const tagsFrom = (text: string) => [...new Set(text.split(/[،,;\n]/).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean))];
 
-function NoteEditor({note, onClose, save}: {note?: Note; onClose: () => void; save: Mutation['save']}) {
+export function NoteEditor({note, onClose, save}: {note?: Note; onClose: () => void; save: NoteMutation['save']}) {
   const {t, locale} = useT();
   const submit = useSubmit(onClose);
   return <Modal title={note ? t('notes.editTitle') : t('notes.newTitle')} onClose={() => {if (!submit.busy) onClose();}}>
@@ -26,7 +27,7 @@ function NoteEditor({note, onClose, save}: {note?: Note; onClose: () => void; sa
   </Modal>;
 }
 
-export function QuickCapture({save}: {save: Mutation['save']}) {
+export function QuickCapture({save}: {save: NoteMutation['save']}) {
   const {t} = useT();
   const [body, setBody] = useState('');
   const [tags, setTags] = useState('');
@@ -44,18 +45,21 @@ export function QuickCapture({save}: {save: Mutation['save']}) {
   </form>;
 }
 
-export function Notes({notes, mutation}: {notes: Note[]; mutation: Mutation}) {
+export function Notes({notes, mutation}: {notes: Note[]; mutation: NoteMutation}) {
   const {t, locale} = useT();
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('');
   const [edit, setEdit] = useState<Note | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Note | null>(null);
+  const [pins, setPins] = useState<number[]>(readPins);
   const normalize = (value: string) => value.trim().normalize('NFKC').toLocaleLowerCase(locale).replace(/[ً-ٰـ]/g, '');
   const search = normalize(query);
   const knownTags = [...new Set(notes.flatMap((note) => note.tags))].sort((a, b) => a.localeCompare(b, locale));
   const chosen = knownTags.includes(tag) ? tag : '';
-  const shown = notes.filter((note) => (!chosen || note.tags.includes(chosen)) && (!search || normalize(`${note.title} ${note.body} ${note.tags.join(' ')}`).includes(search)))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id);
+  const livePins = prunePins(pins, notes);
+  const matches = notes.filter((note) => (!chosen || note.tags.includes(chosen)) && (!search || normalize(`${note.title} ${note.body} ${note.tags.join(' ')}`).includes(search)));
+  const shown = sortPinned(matches, livePins, (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id);
+  const pin = (id: number) => setPins((before) => writePins(flipPin(prunePins(before, notes), id)));
   return <div className="content-stack">
     <div className="page-intro flex items-start justify-between gap-3"><div><h1>{t('notes.title')}</h1><p>{t('notes.text')}</p></div><button className="button primary" type="button" onClick={() => setEdit('new')}><Plus size={18}/>{t('notes.new')}</button></div>
     <QuickCapture save={mutation.save}/>
@@ -64,11 +68,16 @@ export function Notes({notes, mutation}: {notes: Note[]; mutation: Mutation}) {
       <div className="input-icon search-input"><Search size={20}/><input id="search-notes" type="search" dir="auto" placeholder={t('notes.searchPlaceholder')} value={query} onChange={(event) => setQuery(event.target.value)}/>{query && <button type="button" className="icon-button" aria-label={t('notes.clearSearch')} onClick={() => setQuery('')}><X size={18}/></button>}</div>
       {knownTags.length > 0 && <div className="tag-list"><button type="button" className="tag" aria-pressed={!chosen} onClick={() => setTag('')}>{t('notes.allTags')}</button>{knownTags.map((name) => <button type="button" className="tag" aria-pressed={chosen === name} key={name} onClick={() => setTag(chosen === name ? '' : name)}><Hash size={13}/><bdi>{name}</bdi></button>)}</div>}
     </div>
-    {shown.length ? <ul className="items note-grid">{shown.map((note) => <li key={note.id} className="note-card panel" data-note-id={note.id}>
-      <div className="flex items-start justify-between gap-2"><h3 dir="auto" className="min-w-0">{note.title || t('notes.untitled')}</h3><div className="row-actions"><button type="button" className="icon-button" aria-label={t('notes.editAria', {title: note.title || t('notes.untitled')})} onClick={() => setEdit(note)}><Pencil size={17}/></button><button type="button" className="icon-button destructive" aria-label={t('notes.deleteAria', {title: note.title || t('notes.untitled')})} onClick={() => setDeleting(note)}><Trash2 size={17}/></button></div></div>
+    {shown.length ? <ul className="items note-grid">{shown.map((note) => {
+      const pinned = isPinned(livePins, note.id);
+      const label = note.title || t('notes.untitled');
+      const pinLabel = t(pinned ? 'notes.unpinAria' : 'notes.pinAria', {title: label});
+      return <li key={note.id} className={`note-card panel${pinned ? ' is-pinned' : ''}`} data-note-id={note.id}>
+      <div className="flex items-start justify-between gap-2"><h3 dir="auto" className="min-w-0">{label}</h3><div className="row-actions"><button type="button" className={`icon-button pin-button${pinned ? ' is-on' : ''}`} aria-pressed={pinned} aria-label={pinLabel} title={pinLabel} onClick={() => pin(note.id)}><Bookmark size={17} fill={pinned ? 'currentColor' : 'none'}/></button><button type="button" className="icon-button" aria-label={t('notes.editAria', {title: label})} onClick={() => setEdit(note)}><Pencil size={17}/></button><button type="button" className="icon-button destructive" aria-label={t('notes.deleteAria', {title: label})} onClick={() => setDeleting(note)}><Trash2 size={17}/></button></div></div>
       {note.body && <p className="note-body" dir="auto">{note.body}</p>}
-      <div className="note-meta"><span>{shortDay(dayKey(new Date(note.updatedAt)), locale)}</span><div className="tag-list">{note.tags.map((name) => <button type="button" className="tag" aria-pressed={chosen === name} key={name} onClick={() => setTag(chosen === name ? '' : name)}><Hash size={12}/><bdi>{name}</bdi></button>)}</div></div>
-    </li>)}</ul> : <Empty icon={NotebookPen} title={search || chosen ? t('notes.emptySearch') : t('notes.empty')} text={search || chosen ? t('notes.emptySearchText') : t('notes.emptyText')}/>}
+      <div className="note-meta">{pinned && <span className="pin-badge">{t('notes.pinnedLabel')}</span>}<span>{shortDay(dayKey(new Date(note.updatedAt)), locale)}</span><div className="tag-list">{note.tags.map((name) => <button type="button" className="tag" aria-pressed={chosen === name} key={name} onClick={() => setTag(chosen === name ? '' : name)}><Hash size={12}/><bdi>{name}</bdi></button>)}</div></div>
+    </li>;
+    })}</ul> : <Empty icon={NotebookPen} title={search || chosen ? t('notes.emptySearch') : t('notes.empty')} text={search || chosen ? t('notes.emptySearchText') : t('notes.emptyText')}/>}
     {edit && <NoteEditor note={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} save={mutation.save}/>}
     {deleting && <ConfirmDelete name={deleting.title || t('notes.deleteName')} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)} success={savedText('note', 'deleted', locale)}/>}
   </div>;

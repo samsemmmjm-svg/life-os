@@ -84,6 +84,15 @@ svg { flex: none; }
 .overview-foot b { margin-inline-start: auto; font-size: 1.02rem; white-space: nowrap; }
 .quick-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
 .quick-actions .button { flex: 1 0 auto; padding-inline: .6rem; }
+.weekly-range { color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.weekly-panel { display: grid; gap: .7rem; }
+.weekly-text { margin: 0; color: var(--muted); font-size: .87rem; }
+.weekly-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.weekly-stats li { display: grid; gap: .12rem; padding: .55rem .65rem; border: 1px solid var(--rule); border-radius: .7rem; background: var(--surface-raised); }
+.weekly-stats b { color: var(--accent); font-size: 1.1rem; line-height: 1.2; }
+.weekly-stats span { color: var(--muted); font-size: .76rem; line-height: 1.3; }
+.weekly-sessions { margin: 0; font-size: .78rem; }
+@media (min-width: 34rem) { .weekly-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .quiet-row { display: flex; gap: .67rem; min-height: 64px; padding: .4rem .72rem; align-items: center; color: var(--muted); }
 .quiet-row p { flex: 1; font-size: .88rem; }
 .quiet-row a { text-align: center; }
@@ -111,6 +120,9 @@ svg { flex: none; }
 .priority.low { color: var(--blue); }
 .row-actions { display: flex; flex: none; margin-inline-end: -.29rem; }
 .row-actions .icon-button { width: 42px; min-width: 42px; }
+.note-card.is-pinned { border-color: var(--accent); }
+.pin-button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.pin-badge { display: inline-flex; align-items: center; padding: .06rem .45rem; border: 1px solid var(--accent-soft); border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: .68rem; font-weight: 700; }
 .check-button { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: .5rem; color: var(--accent); background: #19283a; border: 1px solid var(--rule); }
 .check-button:hover:not(:disabled), .day-button:hover:not(:disabled) { border-color: var(--accent); }
 .check-button > span, .day-button > span { width: 14px; height: 14px; border-radius: .25rem; border: 1.5px solid var(--muted); }
