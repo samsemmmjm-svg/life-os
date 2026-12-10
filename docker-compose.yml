@@ -1,0 +1,37 @@
+# Masar (مسار) — run it on your own machine with one command.
+#
+#   docker compose up -d
+#   → open http://localhost:3000 and set your passcode on first run.
+#
+# Reaching it from your phone on the same Wi-Fi: uncomment LIFE_OS_ALLOWED_HOST
+# and put the machine's LAN address (the server only accepts hosts it is told
+# about, so a random device on the network cannot talk to it).
+
+services:
+  masar:
+    build: .
+    image: masar:local
+    container_name: masar
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      HOST: 0.0.0.0
+      LIFE_OS_DB: /data/life.sqlite
+      # LIFE_OS_ALLOWED_HOST: 192.168.1.20   # LAN IP or domain name you will browse from
+      # LIFE_OS_PASSCODE: change-me-please   # optional: fix the passcode from env instead of the app
+      # TZ: Asia/Riyadh                     # keeps day boundaries in your timezone
+    volumes:
+      # A named volume keeps file permissions right. Data lives in:
+      #   docker compose exec masar ls /data
+      #   docker compose cp masar:/data/backups ./backups
+      - masar-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/auth/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  masar-data:

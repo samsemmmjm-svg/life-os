@@ -2,6 +2,7 @@ import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type 
 import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, History, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Search, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, createBackup, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
 import {DataMenu} from './DataMenu';
+import {PasscodeDialog} from './PasscodeDialog';
 import {Dashboard} from './Dashboard';
 import {TaskEditor, Tasks} from './Tasks';
 import {NoteEditor, Notes} from './Notes';
@@ -180,6 +181,7 @@ export default function App() {
   const [passcodeNotice, setPasscodeNotice] = useState(true);
   const [showBackups, setShowBackups] = useState(false);
   const [showDataMenu, setShowDataMenu] = useState(false);
+  const [showPasscode, setShowPasscode] = useState(false);
   const [revision, setRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -803,7 +805,8 @@ export default function App() {
       {weakPasscode && passcodeNotice && !locked && (
         <div className="notice top-notice" role="alert">
           <KeyRound size={19}/>
-          <span>{t('header.weakPrefix')} <code>LIFE_OS_PASSCODE</code> {t('header.weakSuffix')}</span>
+          <span>{t('header.weakPasscode')}</span>
+          <button type="button" className="text-button" onClick={() => setShowPasscode(true)}>{t('header.setPasscode')}</button>
           <button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={() => setPasscodeNotice(false)}><X size={17}/></button>
         </div>
       )}
@@ -841,12 +844,17 @@ export default function App() {
           pending={outbox.length}
           onSync={() => {reload(); void flushOutbox();}}
           onWeekStartChange={() => setWeekTick((value) => value + 1)}
+          onPasscode={() => {setShowDataMenu(false); setShowPasscode(true);}}
           onClose={() => setShowDataMenu(false)}
           onBackups={() => {setShowDataMenu(false); setShowBackups(true);}}
           onExport={() => {setShowDataMenu(false); void exportBackup();}}
           onImport={() => {setShowDataMenu(false); fileInputRef.current?.click();}}
         />
       )}
+      {showPasscode && <PasscodeDialog
+        onClose={() => setShowPasscode(false)}
+        onLocked={() => {clearSnapshot(); setData(null); setLocked(true); setWeakPasscode(false); setPasscodeNotice(true);}}
+      />}
       {showBackups && (
         <Suspense fallback={null}><Backups
           onClose={() => setShowBackups(false)}

@@ -1,4 +1,4 @@
-import {createHmac, timingSafeEqual} from 'node:crypto';
+import {createHmac, randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
 import {Router} from 'express';
 import {t, translate} from './i18n.mjs';
 import {BACKUP_RETENTION, InvalidBackupError} from './store.mjs';
@@ -174,27 +174,63 @@ export function assertPasscodePolicy(cloud = process.env.CLOUD_DEPLOY === '1') {
   }
 }
 
+const passcodeSetting = 'passcodeHash';
+const secretSetting = 'sessionSecret';
+
+/** scrypt keeps a first-run passcode safe at rest; the salt travels with the hash. */
+function hashPasscode(code) {
+  const salt = randomBytes(16).toString('hex');
+  return JSON.stringify({salt, hash: scryptSync(String(code), salt, 32).toString('hex')});
+}
+
+function storedPasscodeMatches(code, stored) {
+  try {
+    const parsed = JSON.parse(stored);
+    if (!parsed?.salt || !parsed?.hash) return false;
+    return equalSecret(scryptSync(String(code), parsed.salt, 32).toString('hex'), parsed.hash);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Effective auth for the current request. Precedence is deliberate and visible:
+ * an explicit `LIFE_OS_PASSCODE` always wins (operators keep control), otherwise
+ * the passcode saved from the app, otherwise the shared default.
+ */
+export function authState(store, envCode = resolvePasscode()) {
+  const stored = store?.getSetting?.(passcodeSetting) ?? null;
+  const envExplicit = envCode !== DEFAULT_PASSCODE;
+  const secret = process.env.LIFE_OS_SESSION_SECRET
+    || store?.getSetting?.(secretSetting)
+    || `${envCode}:life-os-session-key`;
+  return {
+    mode: envExplicit ? 'env' : stored ? 'stored' : 'default',
+    weak: !envExplicit && !stored,
+    secret,
+    check: (code) => envExplicit
+      ? equalSecret(code, envCode)
+      : stored ? storedPasscodeMatches(code, stored) : equalSecret(code, DEFAULT_PASSCODE),
+  };
+}
+
 const positive = (value, fallback) => {
   const number = Number(value);
   return Number.isFinite(number) && number >= 1 ? Math.floor(number) : fallback;
 };
 
-function getSigningSecret(passcode) {
-  return process.env.LIFE_OS_SESSION_SECRET || `${passcode}:life-os-session-key`;
-}
-
-function createToken(passcode) {
+function createToken(secret) {
   const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const payload = Buffer.from(JSON.stringify({exp}), 'utf8').toString('base64url');
-  const sig = createHmac('sha256', getSigningSecret(passcode)).update(payload).digest('base64url');
+  const sig = createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifyToken(token, passcode) {
+function verifyToken(token, secret) {
   if (typeof token !== 'string' || !token.includes('.')) return false;
   const [payload, sig] = token.split('.');
   if (!payload || !sig) return false;
-  const expected = createHmac('sha256', getSigningSecret(passcode)).update(payload).digest('base64url');
+  const expected = createHmac('sha256', secret).update(payload).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
@@ -220,7 +256,8 @@ function extractToken(req) {
 
 export function createApiRouter(store, options = {}) {
   const router = Router();
-  const passcode = resolvePasscode();
+  const envPasscode = options.envPasscode ?? resolvePasscode();
+  const auth = () => authState(store, envPasscode);
   const maxAttempts = positive(options.loginAttempts ?? process.env.LIFE_OS_LOGIN_MAX_ATTEMPTS, LOGIN_ATTEMPTS);
   const windowMs = positive(options.loginWindowMs ?? process.env.LIFE_OS_LOGIN_WINDOW_MS, LOGIN_WINDOW_MS);
   const failures = new Map();
@@ -238,10 +275,11 @@ export function createApiRouter(store, options = {}) {
 
   router.get('/auth/status', (req, res) => {
     const token = extractToken(req);
+    const state = auth();
     res.json({
       protected: true,
-      authenticated: verifyToken(token, passcode),
-      weakPasscode: isWeakPasscode(passcode),
+      authenticated: verifyToken(token, state.secret),
+      weakPasscode: state.weak,
     });
   });
 
@@ -259,7 +297,8 @@ export function createApiRouter(store, options = {}) {
 
     const body = objectBody(req);
     const inputCode = text(body.passcode, 'field.passcode', 128, {required: true});
-    if (!equalSecret(inputCode, passcode)) {
+    const state = auth();
+    if (!state.check(inputCode)) {
       const record = failures.get(client) ?? {count: 0, firstAt: nowMs};
       record.count += 1;
       if (record.count >= maxAttempts) record.blockedUntil = nowMs + windowMs;
@@ -268,7 +307,7 @@ export function createApiRouter(store, options = {}) {
       throw new ApiError(401, t('error.passcodeWrong'));
     }
     failures.delete(client);
-    const token = createToken(passcode);
+    const token = createToken(auth().secret);
     res.json({
       authenticated: true,
       token,
@@ -284,10 +323,30 @@ export function createApiRouter(store, options = {}) {
       return next();
     }
     const token = extractToken(req);
-    if (!verifyToken(token, passcode)) {
+    if (!verifyToken(token, auth().secret)) {
       throw new ApiError(401, t('error.authRequired'));
     }
     next();
+  });
+
+  // M4: a first-run passcode can be set from the app, so self-hosting needs no
+  // env editing. The env passcode, when set, stays the only source of truth.
+  router.post('/auth/passcode', (req, res) => {
+    const state = auth();
+    const body = objectBody(req);
+    const current = text(body.current, 'field.passcode', 128, {required: true});
+    const next = text(body.next, 'field.passcode', 128, {required: true});
+    if (!state.check(current)) throw new ApiError(401, t('error.passcodeWrong'));
+    if (state.mode === 'env') throw new ApiError(409, t('error.passcodeEnvSet'));
+    if (next.length < MIN_CLOUD_PASSCODE) throw new ApiError(400, t('error.passcodeTooShort', {min: MIN_CLOUD_PASSCODE}));
+    if (equalSecret(next, DEFAULT_PASSCODE)) throw new ApiError(400, t('error.passcodeDefault'));
+    if (equalSecret(next, current)) throw new ApiError(400, t('error.passcodeUnchanged'));
+    store.setSetting(passcodeSetting, hashPasscode(next));
+    if (!process.env.LIFE_OS_SESSION_SECRET && !store.getSetting(secretSetting)) {
+      // A fresh secret retires every older session, as changing a password should.
+      store.setSetting(secretSetting, randomBytes(32).toString('hex'));
+    }
+    res.json({changed: true});
   });
 
   router.get('/bootstrap', (req, res) => {

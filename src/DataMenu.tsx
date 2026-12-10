@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Database, FileDown, FileUp, RefreshCw} from 'lucide-react';
+import {Database, FileDown, FileUp, KeyRound, RefreshCw} from 'lucide-react';
 import {LanguagePicker} from './LanguagePicker';
 import {useT} from './i18n/provider';
 import {useNotices} from './notices';
@@ -8,7 +8,7 @@ import {readWeekStart, writeWeekStart, type WeekStart} from './weekStart';
 import {readPlan, rekeyPlan, writePlan} from './plan';
 import {Modal} from './ui';
 
-export function DataMenu({busy, date, lastSync, pending, onClose, onBackups, onExport, onImport, onSync, onWeekStartChange}: {
+export function DataMenu({busy, date, lastSync, pending, onClose, onBackups, onExport, onImport, onSync, onWeekStartChange, onPasscode}: {
   busy: boolean;
   date: string;
   lastSync: number | null;
@@ -19,6 +19,7 @@ export function DataMenu({busy, date, lastSync, pending, onClose, onBackups, onE
   onImport: () => void;
   onSync: () => void;
   onWeekStartChange: () => void;
+  onPasscode: () => void;
 }) {
   const {t, locale} = useT();
   const {notify} = useNotices();
@@ -64,7 +65,12 @@ export function DataMenu({busy, date, lastSync, pending, onClose, onBackups, onE
           <FileUp size={19}/>
           <span><strong>{t('menu.import')}</strong><small>{t('menu.importHint')}</small></span>
         </button>
+        <button type="button" className="menu-button" data-action="passcode" onClick={onPasscode}>
+          <KeyRound size={19}/>
+          <span><strong>{t('menu.passcode')}</strong><small>{t('menu.passcodeHint')}</small></span>
+        </button>
       </div>
+      <p className="muted menu-version" style={{margin: 0, textAlign: 'center'}}>{t('menu.version', {version: __APP_VERSION__})}</p>
       <div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>{t('common.close')}</button></div>
     </div>
   </Modal>;

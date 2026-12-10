@@ -89,6 +89,10 @@ export async function loginWithPasscode(passcode: string): Promise<void> {
   if (result?.token) setAuthToken(result.token);
 }
 
+export async function changePasscode(current: string, next: string): Promise<void> {
+  await api<{changed: boolean}>('/auth/passcode', 'POST', {current, next});
+}
+
 export async function logoutSession(): Promise<void> {
   await api<{authenticated: boolean}>('/auth/logout', 'POST').catch(() => undefined);
   clearAuthToken();
