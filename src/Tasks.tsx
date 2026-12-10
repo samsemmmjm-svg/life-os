@@ -1,8 +1,9 @@
-import {useState} from 'react';
-import {CalendarDays, ClipboardList, Pencil, Plus, Trash2} from 'lucide-react';
+import {useMemo, useState} from 'react';
+import {CalendarDays, ClipboardList, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
 import {priorities, statuses, type Priority, type Status, type Task, type TaskInput} from './api';
 import {savedText, taskToggleText} from './feedback';
 import {useT} from './i18n/provider';
+import {filterTasks, hasActiveFilters, quickFilterKeys, quickFilters, type QuickFilter} from './taskFilter';
 import {numeral, shortDay} from './time';
 import {CheckButton, ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useSubmit} from './ui';
 
@@ -57,13 +58,19 @@ function TaskEditor({task, initialStatus, onClose, save}: {task?: Task; initialS
   </Modal>;
 }
 
-export function Tasks({tasks, mutation}: {tasks: Task[]; mutation: Mutation}) {
+export function Tasks({tasks, date, mutation}: {tasks: Task[]; date: string; mutation: Mutation}) {
   const {t, locale} = useT();
   const [active, setActive] = useState<Status>('today');
+  const [query, setQuery] = useState('');
+  const [quick, setQuick] = useState<QuickFilter>('all');
   const [edit, setEdit] = useState<Task | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const statusName = statuses(locale);
-  const shown = tasks.filter((task) => task.status === active).sort(orderTasks);
+  const filtered = hasActiveFilters({query, quick});
+  const shown = useMemo(
+    () => filterTasks(tasks, {status: active, query, quick, today: date, locale}).sort(orderTasks),
+    [tasks, active, query, quick, date, locale],
+  );
   return <div className="content-stack">
     <div className="page-intro flex items-start justify-between gap-3">
       <div><h1>{t('tasks.title')}</h1><p>{t('tasks.text')}</p></div>
@@ -72,7 +79,21 @@ export function Tasks({tasks, mutation}: {tasks: Task[]; mutation: Mutation}) {
     <div className="segments" aria-label={t('tasks.boardLabel')}>
       {board.map((status) => <button key={status} type="button" aria-pressed={active === status} onClick={() => setActive(status)}>{statusName[status]} <span>{numeral(tasks.filter((task) => task.status === status).length, locale)}</span></button>)}
     </div>
-    {shown.length ? <ul className="items">{shown.map((task) => <TaskRow key={task.id} task={task} onEdit={() => setEdit(task)} onDelete={() => setDeleting(task)} onToggle={() => mutation.toggle(task)}/>)}</ul> : <Empty icon={ClipboardList} title={active === 'done' ? t('tasks.emptyDone') : t('tasks.empty')} text={active === 'done' ? t('tasks.emptyDoneText') : t('tasks.emptyText')} action={active === 'done' ? undefined : <button type="button" className="button secondary" onClick={() => setEdit('new')}><Plus size={17}/>{t('tasks.add')}</button>}/>}
+    <div className="task-filters">
+      <label className="sr-only" htmlFor="task-search">{t('tasks.searchLabel')}</label>
+      <div className="input-icon search-input">
+        <Search size={19}/>
+        <input id="task-search" type="search" dir="auto" placeholder={t('tasks.searchPlaceholder')} value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)}/>
+        {query && <button type="button" className="icon-button" aria-label={t('tasks.clearSearch')} onClick={() => setQuery('')}><X size={18}/></button>}
+      </div>
+      <div className="chip-row" role="group" aria-label={t('tasks.filtersLabel')}>
+        {quickFilters.map((filter) => <button key={filter} type="button" className="chip" data-filter={filter} aria-pressed={quick === filter} onClick={() => setQuick(filter)}>{t(quickFilterKeys[filter])}</button>)}
+      </div>
+    </div>
+    {shown.length ? <ul className="items">{shown.map((task) => <TaskRow key={task.id} task={task} onEdit={() => setEdit(task)} onDelete={() => setDeleting(task)} onToggle={() => mutation.toggle(task)}/>)}</ul>
+      : filtered
+        ? <Empty icon={Search} title={t('tasks.noMatches')} text={t('tasks.noMatchesText')} action={<button type="button" className="button secondary" onClick={() => {setQuery(''); setQuick('all');}}>{t('tasks.clearFilters')}</button>}/>
+        : <Empty icon={ClipboardList} title={active === 'done' ? t('tasks.emptyDone') : t('tasks.empty')} text={active === 'done' ? t('tasks.emptyDoneText') : t('tasks.emptyText')} action={active === 'done' ? undefined : <button type="button" className="button secondary" onClick={() => setEdit('new')}><Plus size={17}/>{t('tasks.add')}</button>}/>}
     {edit && <TaskEditor task={edit === 'new' ? undefined : edit} initialStatus={active === 'done' ? 'today' : active} save={async (input, id) => {const saved = await mutation.save(input, id); setActive(saved.status); return saved;}} onClose={() => setEdit(null)}/>}
     {deleting && <ConfirmDelete name={deleting.title} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)} success={savedText('task', 'deleted', locale)}/>}
   </div>;

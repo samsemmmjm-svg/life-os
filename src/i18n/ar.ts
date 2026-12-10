@@ -19,6 +19,11 @@ export const ar = {
   'nav.focus': 'التركيز',
   'nav.label': 'التنقل الرئيسي',
   'nav.running': 'جلسة جارية',
+  'nav.short.home': 'الرئيسية',
+  'nav.short.tasks': 'المهام',
+  'nav.short.notes': 'الملاحظات',
+  'nav.short.habits': 'العادات',
+  'nav.short.focus': 'التركيز',
 
   // Generic actions and units
   'common.cancel': 'إلغاء',
@@ -153,6 +158,17 @@ export const ar = {
   'tasks.complete': 'إكمال {title}',
   'tasks.editAria': 'تعديل {title}',
   'tasks.deleteAria': 'حذف {title}',
+  'tasks.searchLabel': 'بحث في المهام',
+  'tasks.searchPlaceholder': 'ابحث في العنوان أو التفاصيل',
+  'tasks.clearSearch': 'مسح البحث',
+  'tasks.filtersLabel': 'تصفية المهام',
+  'tasks.filterAll': 'الكل',
+  'tasks.filterHigh': 'عالية الأولوية',
+  'tasks.filterOverdue': 'متأخرة',
+  'tasks.filterToday': 'اليوم',
+  'tasks.noMatches': 'لا نتائج مطابقة',
+  'tasks.noMatchesText': 'جرّب كلمة أخرى أو أزل التصفية.',
+  'tasks.clearFilters': 'مسح التصفية',
 
   // Notes
   'notes.title': 'الملاحظات',

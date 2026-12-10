@@ -45,7 +45,8 @@ export function Dashboard({date, data, toggle, track}: {date: string; data: Data
         </div>
         <ul className="week-bars" aria-label={t('dash.barsLabel', {days: numeral(week.days.length, locale)})}>
           {week.days.map((day) => <li key={day.date} className={`week-bar ${day.focusMinutes ? '' : 'is-empty'} ${day.date === date ? 'is-today' : ''}`}>
-            <i aria-hidden="true" style={{height: `${Math.round(100 * day.focusMinutes / busiest)}%`}}/>
+            <b className="week-bar-value" aria-hidden="true">{numeral(day.focusMinutes, locale)}</b>
+            <span className="week-bar-track" aria-hidden="true"><i style={{height: `${Math.round(100 * day.focusMinutes / busiest)}%`}}/></span>
             <small aria-hidden="true">{day.date === date ? t('common.today') : weekday(day.date, locale)}</small>
             <span className="visually-hidden">{t('dash.barLabel', {day: fullDay(day.date, locale), minutes: numeral(day.focusMinutes, locale)})}</span>
           </li>)}
