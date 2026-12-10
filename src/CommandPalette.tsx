@@ -50,7 +50,7 @@ export function CommandPalette({data, onClose, onNewTask, onNewNote, onSearch, o
       id: `${hit.kind}-${hit.id}`,
       label: hit.title || t('notes.untitled'),
       detail: excerpt(hit),
-      kind: hit.kind === 'task' ? t('palette.kindTask') : hit.kind === 'note' ? t('palette.kindNote') : t('palette.kindHabit'),
+      kind: hit.kind === 'task' ? t('palette.kindTask') : hit.kind === 'note' ? t('palette.kindNote') : hit.kind === 'habit' ? t('palette.kindHabit') : t('palette.kindSession'),
       run: () => openHit(hit),
     }));
     return [...commands, ...results];

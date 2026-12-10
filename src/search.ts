@@ -1,14 +1,14 @@
 // One search box over tasks, notes and habits. Pure so the ranking rules stay
 // testable under `node --test`.
-import type {Habit, Note, Task} from './api';
+import type {Habit, Note, Session, Task} from './api';
 import type {Locale} from './i18n/index.ts';
 import {normalize} from './taskFilter.ts';
 
-export type SearchKind = 'task' | 'note' | 'habit';
+export type SearchKind = 'task' | 'note' | 'habit' | 'session';
 export type SearchHit = {kind: SearchKind; id: number | string; title: string; detail: string; hash: string};
-export type SearchData = {tasks: Task[]; notes: Note[]; habits: Habit[]};
+export type SearchData = {tasks: Task[]; notes: Note[]; habits: Habit[]; sessions?: Session[]};
 
-export const searchHash: Record<SearchKind, string> = {task: '#tasks', note: '#notes', habit: '#habits'};
+export const searchHash: Record<SearchKind, string> = {task: '#tasks', note: '#notes', habit: '#habits', session: '#focus'};
 
 export function searchAll(data: SearchData, query: string, locale: Locale, limitPerKind = 6): SearchHit[] {
   const needle = normalize(query, locale);
@@ -29,6 +29,11 @@ export function searchAll(data: SearchData, query: string, locale: Locale, limit
     if (!normalize(`${habit.name} ${habit.description}`, locale).includes(needle)) continue;
     hits.push({kind: 'habit', id: habit.id, title: habit.name, detail: habit.description, hash: searchHash.habit});
     if (hits.filter((hit) => hit.kind === 'habit').length >= limitPerKind) break;
+  }
+  for (const session of [...(data.sessions ?? [])].sort((a, b) => b.endedAt.localeCompare(a.endedAt))) {
+    if (!normalize(`${session.label} ${session.date}`, locale).includes(needle)) continue;
+    hits.push({kind: 'session', id: session.id, title: session.label, detail: `${session.date} · ${session.minutes}`, hash: searchHash.session});
+    if (hits.filter((hit) => hit.kind === 'session').length >= limitPerKind) break;
   }
   return hits;
 }

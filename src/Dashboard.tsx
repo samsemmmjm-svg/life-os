@@ -9,6 +9,7 @@ import {orderTasks, TaskRow} from './Tasks';
 import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
 import {WeeklyReview} from './WeeklyReview';
 import {planForWeek, readPlan} from './plan';
+import {readWeekStart} from './weekStart';
 import {readPins, sortPinned, taskPinKey} from './pins';
 import {playOnce} from './motion';
 import {daysSince, readSnooze, reminderDue, snoozeReminder} from './backupReminder';
@@ -57,7 +58,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
   const [snoozedUntil, setSnoozedUntil] = useState<number | null>(readSnooze);
   const hasData = data.tasks.length + data.notes.length + data.habits.length + data.sessions.length > 0;
   const remind = reminderDue({lastExport, hasData, snoozedUntil});
-  const weekGoals = useMemo(() => planForWeek(readPlan(), date), [date, planTick]);
+  const weekGoals = useMemo(() => planForWeek(readPlan(), date, readWeekStart()), [date, planTick]);
   const [left, setLeft] = useState(remainingToday);
   useEffect(() => {
     const tick = window.setInterval(() => setLeft(remainingToday()), 30_000);

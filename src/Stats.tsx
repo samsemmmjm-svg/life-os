@@ -3,6 +3,7 @@ import {Clock, Download, Flame, Printer, Target, TrendingDown, TrendingUp} from 
 import {type Data} from './api';
 import {useT} from './i18n/provider';
 import {monthShort, numeral, shiftDay, shortDay, weekday} from './time';
+import {previousWeekWindow, readWeekStart, weekWindow, windowDays} from './weekStart';
 import {SectionTitle} from './ui';
 import {useNotices} from './notices';
 import {
@@ -31,9 +32,12 @@ export function Stats({date, data}: {date: string; data: Data}) {
   const {notify} = useNotices();
   const [goals, setGoals] = useState<Goals>(readGoals);
   const [draft, setDraft] = useState<Goals>(goals);
-  const [range, setRange] = useState<7 | 30>(7);
+  const [range, setRange] = useState<7 | 30 | 'week'>(7);
+  const weekStartDay = readWeekStart();
 
-  const windows = useMemo(() => rangeWindows(date, range), [date, range]);
+  const windows = useMemo(() => range === 'week'
+    ? {current: weekWindow(date, weekStartDay), previous: previousWeekWindow(date, weekStartDay)}
+    : rangeWindows(date, range), [date, range, weekStartDay]);
   const current = useMemo(() => totalsBetween(data.sessions, data.tasks, windows.current.start, windows.current.end), [data, windows]);
   const previous = useMemo(() => totalsBetween(data.sessions, data.tasks, windows.previous.start, windows.previous.end), [data, windows]);
 
@@ -44,7 +48,7 @@ export function Stats({date, data}: {date: string; data: Data}) {
   const day = bestWeekday(data.sessions);
   const heat = useMemo(() => heatmap(data.sessions, date, 84), [data.sessions, date]);
   const busiest = Math.max(1, ...heat.map((entry) => entry.minutes));
-  const average = averagePerDay(current.minutes, range);
+  const average = averagePerDay(current.minutes, windowDays(windows.current));
   const streak = streaks(heat);
   const best = bestDays(data.sessions, 5);
   const busiestDay = Math.max(1, ...best.map((entry) => entry.minutes));
@@ -107,7 +111,7 @@ export function Stats({date, data}: {date: string; data: Data}) {
     </section>
 
     <section className="content-stack">
-      <SectionTitle title={t('stats.weekCompare')} action={<div className="chip-row range-toggle" role="group" aria-label={t('stats.rangeLabel')}>{([7, 30] as const).map((days) => <button key={days} type="button" className="chip" aria-pressed={range === days} onClick={() => setRange(days)}>{t(days === 7 ? 'stats.range7' : 'stats.range30')}</button>)}</div>}/>
+      <SectionTitle title={t('stats.weekCompare')} action={<div className="chip-row range-toggle" role="group" aria-label={t('stats.rangeLabel')}>{(['week', 7, 30] as const).map((option) => <button key={option} type="button" className="chip" aria-pressed={range === option} onClick={() => setRange(option)}>{t(option === 'week' ? 'stats.rangeWeek' : option === 7 ? 'stats.range7' : 'stats.range30')}</button>)}</div>}/>
       <ul className="stats-tiles">
         {tiles.map((tile) => <li key={tile.key} className="panel stat-tile">
           <span className="muted">{tile.label}</span>
@@ -115,7 +119,7 @@ export function Stats({date, data}: {date: string; data: Data}) {
           <DeltaBadge value={tile.change}/>
         </li>)}
       </ul>
-      <p className="muted goal-note">{t('stats.compareHint', {days: numeral(range, locale)})}</p>
+      <p className="muted goal-note">{t('stats.compareHint', {days: numeral(windowDays(windows.previous), locale)})}</p>
       <ul className="stats-tiles">
         <li className="panel stat-tile"><span className="muted">{t('stats.average')}</span><b>{numeral(Math.round(average), locale)}</b><span className="muted">{t('stats.perDayUnit')}</span></li>
         <li className="panel stat-tile"><span className="muted">{t('stats.streakCurrent')}</span><b>{numeral(streak.current, locale)}</b><span className="muted">{t('stats.dayUnit')}</span></li>
