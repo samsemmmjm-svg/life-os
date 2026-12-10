@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState, type CSSProperties} from 'react';
-import {ArrowLeft, CalendarDays, Check, ClipboardList, MoonStar, NotebookPen, Plus, Sprout, Target, Timer} from 'lucide-react';
+import {ArrowLeft, CalendarDays, Check, ClipboardList, Download, MoonStar, NotebookPen, Plus, Sprout, Target, Timer} from 'lucide-react';
 import {type Data, type Task} from './api';
 import {habitToggleText} from './feedback';
 import {useT} from './i18n/provider';
@@ -11,7 +11,23 @@ import {WeeklyReview} from './WeeklyReview';
 import {planForWeek, readPlan} from './plan';
 import {readPins, sortPinned, taskPinKey} from './pins';
 import {playOnce} from './motion';
+import {daysSince, readSnooze, reminderDue, snoozeReminder} from './backupReminder';
 import {type Note, type NoteInput} from './api';
+
+function ReminderRow({lastExport, onExport, onSnooze}: {lastExport: number | null; onExport: () => void; onSnooze: () => void}) {
+  const {t, locale} = useT();
+  return <div className="panel reminder-row">
+    <span className="mini-icon" aria-hidden="true"><Download size={19}/></span>
+    <div className="reminder-copy">
+      <strong>{t('reminder.title')}</strong>
+      <p className="muted">{lastExport === null ? t('reminder.textNever') : t('reminder.text', {days: numeral(daysSince(lastExport), locale)})}</p>
+    </div>
+    <div className="reminder-actions">
+      <button type="button" className="button secondary" onClick={onExport}>{t('reminder.action')}</button>
+      <button type="button" className="text-button" onClick={onSnooze}>{t('common.later')}</button>
+    </div>
+  </div>;
+}
 
 function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onToggle: () => Promise<unknown>}) {
   const {t, locale} = useT();
@@ -20,7 +36,7 @@ function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onTogg
   return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done, locale))} label={action}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
 }
 
-export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, onEvening, saveNote}: {
+export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, onEvening, saveNote, lastExport, onExport}: {
   date: string;
   data: Data;
   toggle: (task: Task) => Promise<Task>;
@@ -30,12 +46,17 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
   onStartFocus: () => void;
   onEvening: () => void;
   saveNote: (input: NoteInput) => Promise<Note>;
+  lastExport: number | null;
+  onExport: () => void;
 }) {
   const {t, locale} = useT();
   const done = data.tasks.filter((task) => task.status === 'done' && task.completedDate === date).length;
   const taskPins = readPins(undefined, taskPinKey);
   const today = sortPinned(data.tasks.filter((task) => task.status === 'today' || (task.status === 'upcoming' && task.dueDate === date)).sort(orderTasks), taskPins, orderTasks);
   const [planTick, setPlanTick] = useState(0);
+  const [snoozedUntil, setSnoozedUntil] = useState<number | null>(readSnooze);
+  const hasData = data.tasks.length + data.notes.length + data.habits.length + data.sessions.length > 0;
+  const remind = reminderDue({lastExport, hasData, snoozedUntil});
   const weekGoals = useMemo(() => planForWeek(readPlan(), date), [date, planTick]);
   const [left, setLeft] = useState(remainingToday);
   useEffect(() => {
@@ -60,6 +81,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
       <p className="muted">{total ? t('dash.remaining', {count: numeral(today.length, locale)}) : t('dash.addFirst')}</p>
       <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b>{numeral(minutes, locale)} {t('unit.minuteShort')}</b></a></div>
     </div>
+    {remind && <ReminderRow lastExport={lastExport} onExport={onExport} onSnooze={() => setSnoozedUntil(snoozeReminder())}/>}
     <div className="quick-actions"><button type="button" className="button secondary" onClick={onNewTask}><Plus size={18}/>{t('quick.task')}</button><button type="button" className="button secondary" onClick={onNewNote}><NotebookPen size={18}/>{t('quick.note')}</button><button type="button" className="button secondary" onClick={onStartFocus}><Timer size={18}/>{t('quick.focus')}</button><button type="button" className="button secondary" onClick={onEvening}><MoonStar size={18}/>{t('evening.title')}</button></div>
     <section className="content-stack">
       <SectionTitle title={t('dash.week')} action={<a className="text-button" href="#stats">{t('stats.open')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>

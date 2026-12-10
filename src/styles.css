@@ -289,6 +289,14 @@ input[dir='auto'], textarea[dir='auto'] { text-align: start; }
 .goal-head b { color: var(--text); font-variant-numeric: tabular-nums; }
 .goal-note { margin: 0; font-size: .78rem; }
 .stats-page .tag b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.reminder-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem .7rem; align-items: start; padding: .85rem; }
+.reminder-copy { min-width: 0; }
+.reminder-copy p { margin: .15rem 0 0; font-size: .82rem; }
+.reminder-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+@media (min-width: 34rem) {
+  .reminder-row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .reminder-actions { grid-column: auto; }
+}
 .stale-bar { border-color: var(--today-border); }
 .stale-bar.is-old { border-color: var(--amber); }
 .crash { max-width: 34rem; margin: 12vh auto; padding: 1.2rem; display: grid; gap: .7rem; justify-items: start; }
@@ -448,7 +456,7 @@ dialog[open]::backdrop { animation: backdrop-in 160ms ease-out; }
 
 /* ---- Printable weekly report (C7) -------------------------------------- */
 @media print {
-  .app-header, .bottom-nav, .skip-link, .search-pill, .print-hide, .range-toggle, .notice-list, .splash { display: none !important; }
+  .app-header, .bottom-nav, .skip-link, .search-pill, .print-hide, .range-toggle, .reminder-row, .notice-list, .splash { display: none !important; }
   html, body { background: #fff !important; color: #0b0f14 !important; }
   .main-shell { padding: 0 !important; }
   a { color: inherit !important; text-decoration: none !important; }

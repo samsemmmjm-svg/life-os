@@ -1,7 +1,6 @@
-import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, History, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Search, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, createBackup, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
-import {Backups} from './Backups';
 import {DataMenu} from './DataMenu';
 import {Dashboard} from './Dashboard';
 import {TaskEditor, Tasks} from './Tasks';
@@ -20,14 +19,19 @@ import {Splash} from './Splash';
 import {NoticeList, useNotices} from './notices';
 import {CommandPalette} from './CommandPalette';
 import {EveningReview} from './EveningReview';
-import {Stats} from './Stats';
 import {changedSince, readVisit, shouldSummarize, writeVisit} from './visit';
 import {hideKey, pendingKey, showKey, undoWindow, visibleData, type UndoEntity} from './undo';
 import {dequeue, enqueue, enqueueUpdate, isOfflineError, readOutbox, updateId, writeOutbox, type OutboxKind, type OutboxOp} from './outbox';
 import {editedNote, editedTask, toggledTask, trackedHabit} from './offlineEdits';
 import {clearSnapshot, readSnapshot, snapshotFor, snapshotIsOld, writeSnapshot} from './snapshot';
+import {readScroll, writeScroll} from './scroll';
+import {readLastExport, writeLastExport} from './backupReminder';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus' | 'stats';
+
+// H2: the report page and the backup browser are only fetched when opened.
+const Stats = lazy(() => import('./Stats').then((module) => ({default: module.Stats})));
+const Backups = lazy(() => import('./Backups').then((module) => ({default: module.Backups})));
 const links: {id: Page; label: Key; short: Key; icon: LucideIcon}[] = [
   {id: 'home', label: 'nav.home', short: 'nav.short.home', icon: House}, {id: 'tasks', label: 'nav.tasks', short: 'nav.short.tasks', icon: ClipboardList},
   {id: 'notes', label: 'nav.notes', short: 'nav.short.notes', icon: NotebookPen}, {id: 'habits', label: 'nav.habits', short: 'nav.short.habits', icon: Sprout},
@@ -165,6 +169,7 @@ export default function App() {
   const [data, setData] = useState<Data | null>(null);
   const [issue, setIssue] = useState('');
   const [cachedAt, setCachedAt] = useState<number | null>(null);
+  const [lastExport, setLastExport] = useState<number | null>(readLastExport);
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
   const [weakPasscode, setWeakPasscode] = useState(false);
@@ -344,8 +349,31 @@ export default function App() {
     syncing.current = false;
   }, [date, handleApiError, locale, mutate, notify, reload, t]);
 
+  // H1: every page returns to where it was left, once its content is on screen.
+  const restoredFor = useRef<Page | null>(null);
   useEffect(() => {
-    const route = () => {setPage(readPage()); window.scrollTo({top: 0, behavior: 'instant'});};
+    if (!data || restoredFor.current === page) return;
+    restoredFor.current = page;
+    window.scrollTo({top: readScroll()[page] ?? 0, behavior: 'instant'});
+  }, [data, page]);
+  useEffect(() => {
+    let frame = 0;
+    const remember = () => {
+      frame = 0;
+      writeScroll(page, window.scrollY);
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(remember);
+    };
+    window.addEventListener('scroll', onScroll, {passive: true});
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [page]);
+  useEffect(() => {
+    const route = () => setPage(readPage());
     window.addEventListener('hashchange', route);
     return () => window.removeEventListener('hashchange', route);
   }, []);
@@ -484,6 +512,7 @@ export default function App() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+      setLastExport(writeLastExport());
       notify('success', t('backup.exported', {file: fileName}));
     } catch (error) {
       if (handleApiError(error)) return;
@@ -784,12 +813,14 @@ export default function App() {
           onStartFocus={() => {if (!timer.running) timer.start(data.timerSettings.focusMinutes); location.hash = '#focus';}}
           saveNote={noteMutation.save}
           onEvening={() => setEvening(true)}
+          lastExport={lastExport}
+          onExport={() => void exportBackup()}
         />}
         {page === 'tasks' && <Tasks tasks={visible.tasks} date={date} mutation={taskMutation} seed={seed}/>}
         {page === 'notes' && <Notes notes={visible.notes} tasks={visible.tasks} mutation={noteMutation} seed={seed}/>}
         {page === 'habits' && <Habits habits={visible.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} date={date} tasks={visible.tasks} settings={data.timerSettings} sessions={visible.sessions} mutation={focusMutation}/>}
-        {page === 'stats' && <Stats date={date} data={visible}/>}
+        {page === 'stats' && <Suspense fallback={<div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>{t('common.loading')}</div>}><Stats date={date} data={visible}/></Suspense>}
         </div>
       </>}
       {showDataMenu && (
@@ -802,10 +833,10 @@ export default function App() {
         />
       )}
       {showBackups && (
-        <Backups
+        <Suspense fallback={null}><Backups
           onClose={() => setShowBackups(false)}
           onRestored={(message) => {setShowBackups(false); notify('success', message); reload();}}
-        />
+        /></Suspense>
       )}
       {quick?.kind === 'task' && (
         <TaskEditor initialStatus="today" initialTitle={quick.title} onClose={() => setQuick(null)} save={taskMutation.save}/>
