@@ -820,6 +820,8 @@ export default function App() {
           onEvening={() => setEvening(true)}
           lastExport={lastExport}
           onExport={() => void exportBackup()}
+          pending={outbox.length}
+          onSync={() => {reload(); void flushOutbox();}}
         />}
         {page === 'tasks' && <Tasks tasks={visible.tasks} date={date} mutation={taskMutation} seed={seed}/>}
         {page === 'notes' && <Notes notes={visible.notes} tasks={visible.tasks} mutation={noteMutation} seed={seed}/>}
@@ -831,6 +833,7 @@ export default function App() {
       {showDataMenu && (
         <DataMenu
           busy={exporting || importing}
+          date={date}
           lastSync={lastSync}
           pending={outbox.length}
           onSync={() => {reload(); void flushOutbox();}}

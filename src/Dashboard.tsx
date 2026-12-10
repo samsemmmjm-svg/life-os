@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState, type CSSProperties} from 'react';
-import {ArrowLeft, CalendarDays, Check, ClipboardList, Download, MoonStar, NotebookPen, Plus, Sprout, Target, Timer} from 'lucide-react';
+import {ArrowLeft, CalendarDays, Check, ClipboardList, Download, MoonStar, NotebookPen, Plus, RefreshCw, Sprout, Target, Timer} from 'lucide-react';
 import {type Data, type Task} from './api';
 import {habitToggleText} from './feedback';
 import {useT} from './i18n/provider';
@@ -9,7 +9,7 @@ import {orderTasks, TaskRow} from './Tasks';
 import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
 import {WeeklyReview} from './WeeklyReview';
 import {planForWeek, readPlan} from './plan';
-import {readWeekStart} from './weekStart';
+import {readWeekStart, weekStartOf} from './weekStart';
 import {readPins, sortPinned, taskPinKey} from './pins';
 import {playOnce} from './motion';
 import {daysSince, readSnooze, reminderDue, snoozeReminder} from './backupReminder';
@@ -37,7 +37,7 @@ function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onTogg
   return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done, locale))} label={action}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
 }
 
-export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, onEvening, saveNote, lastExport, onExport}: {
+export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, onEvening, saveNote, lastExport, onExport, pending, onSync}: {
   date: string;
   data: Data;
   toggle: (task: Task) => Promise<Task>;
@@ -49,6 +49,8 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
   saveNote: (input: NoteInput) => Promise<Note>;
   lastExport: number | null;
   onExport: () => void;
+  pending: number;
+  onSync: () => void;
 }) {
   const {t, locale} = useT();
   const done = data.tasks.filter((task) => task.status === 'done' && task.completedDate === date).length;
@@ -71,7 +73,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
   const pct = total ? Math.round(100 * done / total) : 0;
   const habits = data.habits.filter((habit) => habit.doneToday).length;
   const minutes = data.sessions.reduce((sum, session) => sum + (session.date === date && session.kind === 'focus' ? session.minutes : 0), 0);
-  const week = weekStats(data.sessions, data.tasks, date, locale);
+  const week = weekStats(data.sessions, data.tasks, date, locale, weekStartOf(date, readWeekStart()));
   const busiest = Math.max(...week.days.map((day) => day.focusMinutes), 1);
   return <div className="content-stack dashboard">
     <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date, locale)}<span className="day-left">{leftHours >= 1 ? t('day.left', {hours: numeral(leftHours, locale), minutes: numeral(leftMinutes, locale)}) : t('day.leftMinutes', {minutes: numeral(leftMinutes, locale)})}</span></p><h1>{t('dash.title')}</h1><p>{t('dash.text')}</p></div>
@@ -82,6 +84,11 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
       <p className="muted">{total ? t('dash.remaining', {count: numeral(today.length, locale)}) : t('dash.addFirst')}</p>
       <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b>{numeral(minutes, locale)} {t('unit.minuteShort')}</b></a></div>
     </div>
+    {pending > 0 && <div className="panel pending-row">
+      <span className="mini-icon" aria-hidden="true"><RefreshCw size={18}/></span>
+      <p className="muted">{t('dash.pendingSync', {count: numeral(pending, locale)})}</p>
+      <button type="button" className="text-button" onClick={onSync}>{t('menu.syncNow')}</button>
+    </div>}
     {remind && <ReminderRow lastExport={lastExport} onExport={onExport} onSnooze={() => setSnoozedUntil(snoozeReminder())}/>}
     <div className="quick-actions"><button type="button" className="button secondary" onClick={onNewTask}><Plus size={18}/>{t('quick.task')}</button><button type="button" className="button secondary" onClick={onNewNote}><NotebookPen size={18}/>{t('quick.note')}</button><button type="button" className="button secondary" onClick={onStartFocus}><Timer size={18}/>{t('quick.focus')}</button><button type="button" className="button secondary" onClick={onEvening}><MoonStar size={18}/>{t('evening.title')}</button></div>
     <section className="content-stack">
@@ -94,8 +101,8 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
           <span className="week-stat"><b>{t('dash.perDay', {minutes: numeral(week.averageMinutes, locale)})}</b></span>
         </div>
         <ul className={`week-bars${animateBars ? ' is-animated' : ''}`} aria-label={t('dash.barsLabel', {days: numeral(week.days.length, locale)})}>
-          {week.days.map((day, index) => <li key={day.date} className={`week-bar ${day.focusMinutes ? '' : 'is-empty'} ${day.date === date ? 'is-today' : ''}`} style={{'--bar-index': index} as CSSProperties}>
-            <b className="week-bar-value" aria-hidden="true">{numeral(day.focusMinutes, locale)}</b>
+          {week.days.map((day, index) => <li key={day.date} className={`week-bar ${day.focusMinutes ? '' : 'is-empty'} ${day.date === date ? 'is-today' : ''} ${day.date > date ? 'is-future' : ''}`} style={{'--bar-index': index} as CSSProperties}>
+            <b className="week-bar-value" aria-hidden="true">{day.date > date ? '' : numeral(day.focusMinutes, locale)}</b>
             <span className="week-bar-track" aria-hidden="true"><i style={{height: `${Math.round(100 * day.focusMinutes / busiest)}%`}}/></span>
             <small aria-hidden="true">{day.date === date ? t('common.today') : weekday(day.date, locale)}</small>
             <span className="visually-hidden">{t('dash.barLabel', {day: fullDay(day.date, locale), minutes: numeral(day.focusMinutes, locale)})}</span>

@@ -5,10 +5,12 @@ import {useT} from './i18n/provider';
 import {useNotices} from './notices';
 import {formatMoment, numeral} from './time';
 import {readWeekStart, writeWeekStart, type WeekStart} from './weekStart';
+import {readPlan, rekeyPlan, writePlan} from './plan';
 import {Modal} from './ui';
 
-export function DataMenu({busy, lastSync, pending, onClose, onBackups, onExport, onImport, onSync, onWeekStartChange}: {
+export function DataMenu({busy, date, lastSync, pending, onClose, onBackups, onExport, onImport, onSync, onWeekStartChange}: {
   busy: boolean;
+  date: string;
   lastSync: number | null;
   pending: number;
   onClose: () => void;
@@ -23,6 +25,10 @@ export function DataMenu({busy, lastSync, pending, onClose, onBackups, onExport,
   const [weekStart, setWeekStart] = useState<WeekStart>(readWeekStart);
   const chooseWeekStart = (value: WeekStart) => {
     setWeekStart(writeWeekStart(value));
+    // J1: keep this week's goals, re-keyed to the new week start.
+    const saved = readPlan();
+    const migrated = rekeyPlan(saved, date, value);
+    if (migrated && migrated.week !== saved?.week) writePlan(migrated);
     notify('success', t('menu.weekStartSaved'));
     onWeekStartChange();
   };

@@ -64,5 +64,25 @@ export function writePlan(plan: WeekPlan | null, storage: PlanStorage | null = s
 export const planForWeek = (plan: WeekPlan | null, date: string, start: WeekStart = defaultWeekStart) =>
   plan && plan.week === weekStart(date, start) ? plan.goals : [];
 
+/**
+ * Moving the week start must not lose the goals: if the saved plan still covers
+ * `date` (or sits within three days of the new week start), it is re-keyed.
+ */
+export function rekeyPlan(plan: WeekPlan | null, date: string, start: WeekStart): WeekPlan | null {
+  if (!plan || !plan.goals.length) return null;
+  const target = weekStartOf(date, start);
+  if (plan.week === target) return plan;
+  const sameWeek = date >= plan.week && date <= shiftDays(plan.week, 6);
+  const nearTarget = Math.abs(dayDiff(plan.week, target)) <= 3;
+  return sameWeek && nearTarget ? {...plan, week: target} : plan;
+}
+
+const dayDiff = (a: string, b: string) => Math.round((new Date(`${a}T12:00:00`).getTime() - new Date(`${b}T12:00:00`).getTime()) / 86_400_000);
+const shiftDays = (date: string, days: number) => {
+  const value = new Date(`${date}T12:00:00`);
+  value.setDate(value.getDate() + days);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+};
+
 /** Plain-text block appended to the weekly review note. */
 export const planSection = (goals: string[]) => cleanGoals(goals).map((goal, index) => `${index + 1}. ${goal}`).join('\n');

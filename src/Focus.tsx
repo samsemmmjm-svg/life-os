@@ -1,9 +1,11 @@
 import {useState} from 'react';
-import {BellRing, Coffee, History, Link2, Pause, Pencil, Play, RotateCcw, Settings2, Timer as TimerIcon, Trash2, TriangleAlert, X} from 'lucide-react';
+import {BellRing, Coffee, History, Link2, Pause, Pencil, Play, RotateCcw, Search, Settings2, Timer as TimerIcon, Trash2, TriangleAlert, X} from 'lucide-react';
 import {kindName, type Session, type SessionKind, type Task, type TimerSettings} from './api';
 import {savedText, taskToggleText} from './feedback';
 import {useT} from './i18n/provider';
 import {weekStats} from './stats';
+import {filterSessions} from './search';
+import {readWeekStart, weekStartOf} from './weekStart';
 import {formatClock, numeral, shortDay, timerClock} from './time';
 import {orderTasks} from './Tasks';
 import {type Timer} from './timer';
@@ -66,7 +68,7 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
   const linked = timer.state.taskId === null ? null : taskById.get(timer.state.taskId) ?? null;
   const candidates = tasks.filter((task) => isOpen(task) && (task.status === 'today' || (task.status === 'upcoming' && task.dueDate === date))).sort(orderTasks);
   const options = linked && !candidates.some(({id}) => id === linked.id) ? [linked, ...candidates] : candidates;
-  const week = weekStats(sessions, tasks, date, locale);
+  const week = weekStats(sessions, tasks, date, locale, weekStartOf(date, readWeekStart()));
   const finishedTask = timer.state.kind === 'focus' && !locked && timer.state.remaining === 0 && linked && isOpen(linked) ? linked : null;
   const titleOf = (session: Session) => {
     if (session.label) return session.label;
@@ -79,6 +81,9 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
     else timer.reset(mode, durationFor(mode, settings));
   };
   const ordered = [...sessions].sort((a, b) => b.endedAt.localeCompare(a.endedAt));
+  const [query, setQuery] = useState('');
+  const matching = filterSessions(ordered, query, locale, titleOf);
+  const searching = query.trim().length > 0;
   return <div className="content-stack">
     <div className="page-intro flex items-start justify-between gap-3"><div><h1>{t('focus.title')}</h1><p>{t('focus.text')}</p></div><button type="button" className="button secondary" onClick={() => setConfig(true)}><Settings2 size={18}/>{t('focus.settings')}</button></div>
     <p className="muted focus-week">{t('focus.week', {minutes: numeral(week.focusMinutes, locale), sessions: numeral(week.focusSessions, locale), tasks: numeral(week.tasksDone, locale)})}</p>
@@ -103,7 +108,15 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
     {timer.pendingCount > 0 && <div className="notice" role="status"><span>{timer.stuck ? t('focus.pendingStuck') : timer.saveError ? t('focus.pendingError') : t('focus.pendingSaving')}</span>{timer.stuck ? <><button type="button" className="text-button" onClick={timer.retry}>{t('common.retry')}</button><button type="button" className="text-button" onClick={() => setDiscarding(true)}>{t('common.discard')}</button></> : timer.saveError && <button type="button" className="text-button" onClick={timer.retry}>{t('common.retry')}</button>}</div>}
     <section className="content-stack">
       <SectionTitle title={t('focus.history')} action={ordered.length > 8 ? <button type="button" className="text-button" onClick={() => setAll(!all)}>{all ? t('focus.latestOnly') : t('focus.showAll')}</button> : undefined}/>
-      {ordered.length ? <ul className="items">{(all ? ordered : ordered.slice(0, 8)).map((session) => <li key={session.id} data-session-id={session.id} className="session-row panel"><span className="mini-icon">{session.kind === 'focus' ? <TimerIcon size={20}/> : <Coffee size={20}/>}</span><div className="min-w-0 grow"><h3 dir="auto">{titleOf(session)}</h3><p className="muted">{numeral(session.minutes, locale)} {t('unit.minuteShort')} · {shortDay(session.date, locale)} · {formatClock(session.endedAt, locale)}</p></div><div className="row-actions"><button type="button" className="icon-button" aria-label={t('focus.editLabel')} onClick={() => setEdit(session)}><Pencil size={17}/></button><button type="button" className="icon-button destructive" aria-label={t('focus.deleteLabel')} onClick={() => setDeleting(session)}><Trash2 size={17}/></button></div></li>)}</ul> : <Empty icon={History} title={t('focus.historyEmpty')} text={t('focus.historyEmptyText')}/>}
+      {(ordered.length > 5 || searching) && <div className="session-search">
+        <label className="sr-only" htmlFor="focus-search">{t('focus.searchSessions')}</label>
+        <div className="input-icon">
+          <Search size={17} aria-hidden="true"/>
+          <input id="focus-search" type="search" value={query} placeholder={t('focus.searchSessions')} onChange={(event) => setQuery(event.target.value)}/>
+        </div>
+        {searching && <p className="muted">{t('focus.searchCount', {shown: numeral(matching.length, locale), total: numeral(ordered.length, locale)})}</p>}
+      </div>}
+      {matching.length ? <ul className="items">{(all ? matching : matching.slice(0, 8)).map((session) => <li key={session.id} data-session-id={session.id} className="session-row panel"><span className="mini-icon">{session.kind === 'focus' ? <TimerIcon size={20}/> : <Coffee size={20}/>}</span><div className="min-w-0 grow"><h3 dir="auto">{titleOf(session)}</h3><p className="muted">{numeral(session.minutes, locale)} {t('unit.minuteShort')} · {shortDay(session.date, locale)} · {formatClock(session.endedAt, locale)}</p></div><div className="row-actions"><button type="button" className="icon-button" aria-label={t('focus.editLabel')} onClick={() => setEdit(session)}><Pencil size={17}/></button><button type="button" className="icon-button destructive" aria-label={t('focus.deleteLabel')} onClick={() => setDeleting(session)}><Trash2 size={17}/></button></div></li>)}</ul> : <Empty icon={History} title={searching ? t('focus.searchEmpty') : t('focus.historyEmpty')} text={searching ? t('focus.searchHint') : t('focus.historyEmptyText')}/>}
     </section>
     {config && <Settings settings={settings} save={mutation.settings} onClose={() => setConfig(false)}/>}
     {edit && <SessionEditor session={edit} save={mutation.edit} onClose={() => setEdit(null)}/>}
