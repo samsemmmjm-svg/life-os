@@ -16,6 +16,7 @@ import {t as translate, type Key} from './i18n';
 import {useT} from './i18n/provider';
 import {BrandMark} from './logo';
 import {Splash} from './Splash';
+import {PageSkeleton} from './Skeleton';
 import {NoticeList, useNotices} from './notices';
 import {CommandPalette} from './CommandPalette';
 import {EveningReview} from './EveningReview';
@@ -196,6 +197,7 @@ export default function App() {
   const {notify} = useNotices();
   const {t, locale} = useT();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
   const exportRef = useRef(false);
   const importRef = useRef(false);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
@@ -365,6 +367,7 @@ export default function App() {
     const remember = () => {
       frame = 0;
       writeScroll(page, window.scrollY);
+      headerRef.current?.classList.toggle('is-stuck', window.scrollY > 6);
     };
     const onScroll = () => {
       if (frame) return;
@@ -725,9 +728,9 @@ export default function App() {
   // Pages only ever see rows that are not waiting out an undo window.
   const visible = useMemo<Data>(() => data ? visibleData(data, hidden) : {tasks: [], notes: [], habits: [], sessions: [], timerSettings: {focusMinutes: 25, breakMinutes: 5}}, [data, hidden]);
   return <>
-    <Splash/>
+    <Splash ready={!loading}/>
     <a href="#content" className="skip-link" onClick={(event) => {event.preventDefault(); document.getElementById('content')?.focus();}}>{t('app.skip')}</a>
-    <header className="app-header shell flex items-center justify-between gap-4">
+    <header ref={headerRef} className="app-header shell flex items-center justify-between gap-4">
       <Brand/>
       <div className="header-actions">
         {!locked && data && (
@@ -805,7 +808,7 @@ export default function App() {
         </div>
       )}
       {timer.alert && page !== 'focus' && <div className="notice success top-notice" role="status"><BellRing size={19}/><span>{t(timer.alert)}</span><button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={timer.clearAlert}><X size={17}/></button></div>}
-      {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>{t('header.loadingDay')}</div> : <Empty icon={CircleAlert} title={t('header.offlineTitle')} text={issue || t('header.offlineText')} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>{t('common.retryShort')}</button>}/> : <>
+      {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <PageSkeleton label={t('header.loadingDay')}/> : <Empty icon={CircleAlert} title={t('header.offlineTitle')} text={issue || t('header.offlineText')} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>{t('common.retryShort')}</button>}/> : <>
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button></div>}
         <div key={`${page}-${weekTick}`} className="page-enter">
         {page === 'home' && <Dashboard

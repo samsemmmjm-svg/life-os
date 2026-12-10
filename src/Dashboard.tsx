@@ -71,13 +71,14 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
   const leftMinutes = Math.floor((left % 3_600_000) / 60_000);
   const total = done + today.length;
   const pct = total ? Math.round(100 * done / total) : 0;
+  const celebrate = useMemo(() => total > 0 && today.length === 0 && playOnce('day-done'), [total, today.length]);
   const habits = data.habits.filter((habit) => habit.doneToday).length;
   const minutes = data.sessions.reduce((sum, session) => sum + (session.date === date && session.kind === 'focus' ? session.minutes : 0), 0);
   const week = weekStats(data.sessions, data.tasks, date, locale, weekStartOf(date, readWeekStart()));
   const busiest = Math.max(...week.days.map((day) => day.focusMinutes), 1);
   return <div className="content-stack dashboard">
     <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date, locale)}<span className="day-left">{leftHours >= 1 ? t('day.left', {hours: numeral(leftHours, locale), minutes: numeral(leftMinutes, locale)}) : t('day.leftMinutes', {minutes: numeral(leftMinutes, locale)})}</span></p><h1>{t('dash.title')}</h1><p>{t('dash.text')}</p></div>
-    <div className="today-overview panel" aria-label={t('dash.overview')}>
+    <div className={`today-overview panel${celebrate ? ' is-complete' : ''}`} aria-label={t('dash.overview')}>
       <div className="overview-head"><span className="mini-icon"><Check size={21} strokeWidth={2.5}/></span><h2>{t('dash.progress')}</h2></div>
       <div className="overview-value"><strong key={done}>{numeral(done, locale)}</strong><span>{t('dash.ofTasks', {total: numeral(total, locale)})}</span></div>
       <div className="progress-track" role="meter" aria-label={t('dash.progressLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={t('dash.progressText', {done: numeral(done, locale), total: numeral(total, locale)})}><div style={{width: `${pct}%`}}/></div>

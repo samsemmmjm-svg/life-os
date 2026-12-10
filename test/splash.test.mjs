@@ -17,10 +17,18 @@ test('the splash plays once per app open and never for reduced motion', {skip}, 
   resetSplash();
 });
 
-test('the splash timing stays inside the 1.5–2s request', {skip}, async () => {
-  const {splashDuration, splashFadeOut} = await import('../src/splash.ts');
-  assert.ok(splashDuration >= 1500 && splashDuration <= 2000, `${splashDuration}ms is outside 1.5–2s`);
-  assert.ok(splashFadeOut > 0 && splashFadeOut < splashDuration, 'the fade-out must end before the timer');
-  // index.css mirrors these numbers: fade-out starts at 1.44s and lasts 360ms.
-  assert.equal(splashDuration - splashFadeOut, 1440);
+test('the splash leaves as soon as the day is ready, inside a short budget', {skip}, async () => {
+  const {splashMin, splashMax, splashFadeOut, shouldStopSplash} = await import('../src/splash.ts');
+  assert.ok(splashMin >= 500 && splashMin <= 900, `${splashMin}ms is too long for the first usable frame`);
+  assert.ok(splashMax > splashMin && splashMax <= 1400, `${splashMax}ms is longer than the 1.4s budget`);
+  assert.ok(splashFadeOut > 0 && splashFadeOut < splashMin, 'the fade fits inside the minimum');
+
+  assert.equal(shouldStopSplash({elapsed: 0, ready: true}), false, 'a ready app still shows the mark for a moment');
+  assert.equal(shouldStopSplash({elapsed: splashMin - 1, ready: true}), false);
+  assert.equal(shouldStopSplash({elapsed: splashMin, ready: true}), true);
+  assert.equal(shouldStopSplash({elapsed: splashMin, ready: false}), false, 'a slow load keeps the cover');
+  assert.equal(shouldStopSplash({elapsed: splashMax - 1, ready: false}), false);
+  assert.equal(shouldStopSplash({elapsed: splashMax, ready: false}), true, 'a stuck load never hides the screen');
+  assert.equal(shouldStopSplash({elapsed: Number.NaN, ready: true}), false);
+  assert.equal(shouldStopSplash({elapsed: -5, ready: true}), false);
 });

@@ -123,8 +123,8 @@ export function Tasks({tasks, date, mutation, seed}: {tasks: Task[]; date: strin
     </div>
     {shown.length ? <ul className="items">{shown.map((task) => <TaskRow key={task.id} task={task} pinned={pins.includes(task.id)} onPin={() => pin(task.id)} noteCount={linkCounts.get(task.id)} onEdit={() => setEdit(task)} onDelete={() => setDeleting(task)} onToggle={() => mutation.toggle(task)}/>)}</ul>
       : filtered
-        ? <Empty icon={Search} title={t('tasks.noMatches')} text={t('tasks.noMatchesText')} action={<button type="button" className="button secondary" onClick={() => {setQuery(''); setQuick('all');}}>{t('tasks.clearFilters')}</button>}/>
-        : <Empty icon={ClipboardList} title={active === 'done' ? t('tasks.emptyDone') : t('tasks.empty')} text={active === 'done' ? t('tasks.emptyDoneText') : t('tasks.emptyText')} action={active === 'done' ? undefined : <button type="button" className="button secondary" onClick={() => setEdit('new')}><Plus size={17}/>{t('tasks.add')}</button>}/>}
+        ? <Empty art="search" icon={Search} title={t('tasks.noMatches')} text={t('tasks.noMatchesText')} action={<button type="button" className="button secondary" onClick={() => {setQuery(''); setQuick('all');}}>{t('tasks.clearFilters')}</button>}/>
+        : <Empty art="tasks" icon={ClipboardList} title={active === 'done' ? t('tasks.emptyDone') : t('tasks.empty')} text={active === 'done' ? t('tasks.emptyDoneText') : t('tasks.emptyText')} action={active === 'done' ? undefined : <button type="button" className="button secondary" onClick={() => setEdit('new')}><Plus size={17}/>{t('tasks.add')}</button>}/>}
     {edit && <TaskEditor task={edit === 'new' ? undefined : edit} initialStatus={active === 'done' ? 'today' : active} save={async (input, id) => {const saved = await mutation.save(input, id); setActive(saved.status); return saved;}} onClose={() => setEdit(null)}/>}
     {deleting && <ConfirmDelete name={deleting.title} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
   </div>;
