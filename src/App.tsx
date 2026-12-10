@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
-import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Search, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
+import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, History, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Search, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, createBackup, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
 import {Backups} from './Backups';
 import {DataMenu} from './DataMenu';
@@ -8,7 +8,7 @@ import {TaskEditor, Tasks} from './Tasks';
 import {NoteEditor, Notes} from './Notes';
 import {Habits} from './Habits';
 import {Focus} from './Focus';
-import {dayKey, numeral} from './time';
+import {dayKey, formatMoment, numeral} from './time';
 import {usePomodoro} from './timer';
 import {confirmMatches, DangerConfirm, Empty, FormError, Modal, SubmitButton, useSubmit} from './ui';
 import {errorText, savedText, type Entity} from './feedback';
@@ -24,6 +24,7 @@ import {Stats} from './Stats';
 import {changedSince, readVisit, shouldSummarize, writeVisit} from './visit';
 import {hideKey, pendingKey, showKey, undoWindow, visibleData, type UndoEntity} from './undo';
 import {dequeue, enqueue, isOfflineError, readOutbox, writeOutbox, type OutboxKind, type OutboxOp} from './outbox';
+import {clearSnapshot, readSnapshot, snapshotFor, snapshotIsOld, writeSnapshot} from './snapshot';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus' | 'stats';
 const links: {id: Page; label: Key; short: Key; icon: LucideIcon}[] = [
@@ -162,6 +163,7 @@ export default function App() {
   const [date, setDate] = useState(dayKey);
   const [data, setData] = useState<Data | null>(null);
   const [issue, setIssue] = useState('');
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
   const [weakPasscode, setWeakPasscode] = useState(false);
@@ -195,7 +197,9 @@ export default function App() {
   const handleApiError = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
       clearAuthToken();
+      clearSnapshot();
       setData(null);
+      setCachedAt(null);
       setLocked(true);
       return true;
     }
@@ -361,10 +365,20 @@ export default function App() {
         if (controller.signal.aborted) return;
         setData(payload);
         setIssue('');
+        setCachedAt(null);
+        writeSnapshot(date, payload);
       } catch (error) {
         if (controller.signal.aborted) return;
         if (handleApiError(error)) return;
-        setIssue(error instanceof Error ? error.message : t('header.loadFailed'));
+        // F1: a failed load falls back to the copy saved earlier today.
+        const cached = snapshotFor(readSnapshot<Data>(), date);
+        if (cached) {
+          setData(cached.data);
+          setCachedAt(cached.savedAt);
+          setIssue('');
+        } else {
+          setIssue(error instanceof Error ? error.message : t('header.loadFailed'));
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -372,6 +386,13 @@ export default function App() {
 
     return () => controller.abort();
   }, [date, revision, handleApiError, t]);
+  // F1: after any successful change the cached copy follows the live rows,
+  // except while the app is running from that copy.
+  useEffect(() => {
+    if (!data || locked || cachedAt !== null) return;
+    const handle = window.setTimeout(() => writeSnapshot(date, data), 1_500);
+    return () => window.clearTimeout(handle);
+  }, [cachedAt, data, date, locked]);
   // B9: a short "since your last visit" note, only after a real absence.
   const visitChecked = useRef(false);
   useEffect(() => {
@@ -413,7 +434,10 @@ export default function App() {
     for (const timer of undoRef.current.values()) window.clearTimeout(timer);
     undoRef.current.clear();
     await logoutSession();
+    // The cached copy holds personal rows: it must not outlive the session.
+    clearSnapshot();
     setData(null);
+    setCachedAt(null);
     setLocked(true);
   };
 
@@ -663,6 +687,13 @@ export default function App() {
         </button>
       )}
       <NoticeList/>
+      {cachedAt !== null && !locked && (
+        <div className={`notice top-notice stale-bar${snapshotIsOld(cachedAt) ? ' is-old' : ''}`} role="status" aria-live="polite">
+          <History size={19}/>
+          <span>{t('offline.stale', {time: formatMoment(new Date(cachedAt).toISOString(), locale)})}</span>
+          <button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button>
+        </div>
+      )}
       {!online && (
         <div className="notice offline-bar" role="status" aria-live="polite">
           <CircleAlert size={19}/>
