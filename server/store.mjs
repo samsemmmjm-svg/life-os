@@ -55,6 +55,16 @@ const schema = `
   PRAGMA user_version = 2;
 `;
 
+// Version 3 keeps small server-side preferences (the passcode hash and the
+// session secret) beside the data, so a first-run setup needs no env editing.
+const schemaV2ToV3 = `
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  PRAGMA user_version = 3;
+`;
+
 // Version 1 databases only lack the optional link between a session and its task.
 const schemaV1ToV2 = `
   ALTER TABLE sessions ADD COLUMN task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL;
@@ -197,9 +207,15 @@ export async function openStore(filePath) {
 
   function prepareSchema() {
     const {user_version: version} = first('PRAGMA user_version');
-    if (version === 0) mutate(() => db.run(schema), true);
-    else if (version === 1) mutate(() => db.run(schemaV1ToV2), true);
-    else if (version !== 2) throw new Error(t('error.schemaVersion'));
+    if (version === 0) {
+      mutate(() => db.run(schema), true);
+      mutate(() => db.run(schemaV2ToV3), true);
+    } else if (version === 1) {
+      mutate(() => db.run(schemaV1ToV2), true);
+      mutate(() => db.run(schemaV2ToV3), true);
+    } else if (version === 2) {
+      mutate(() => db.run(schemaV2ToV3), true);
+    } else if (version !== 3) throw new Error(t('error.schemaVersion'));
     if (missingIndexes()) mutate(() => db.run(indexes), true);
   }
 
@@ -245,7 +261,7 @@ export async function openStore(filePath) {
       const integrity = copy.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
       if (integrity !== 'ok') throw new InvalidBackupError(t('error.backupCorrupt'));
       const version = copy.exec('PRAGMA user_version')[0]?.values?.[0]?.[0];
-      if (version !== 1 && version !== 2) throw new InvalidBackupError(t('error.backupVersionUnsupported'));
+      if (version !== 1 && version !== 2 && version !== 3) throw new InvalidBackupError(t('error.backupVersionUnsupported'));
       const tables = new Set((copy.exec("SELECT name FROM sqlite_master WHERE type = 'table'")[0]?.values ?? []).map(([name]) => name));
       for (const table of ['tasks', 'notes', 'habits', 'habit_completions', 'sessions', 'timer_settings']) {
         if (!tables.has(table)) throw new InvalidBackupError(t('error.backupSchema'));
@@ -298,6 +314,9 @@ export async function openStore(filePath) {
   }
 
   return {
+    getSetting: (key) => first('SELECT value FROM settings WHERE key = ?', [key])?.value ?? null,
+    setSetting: (key, value) => mutate(() => db.run(`INSERT INTO settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [key, String(value)])),
     listTasks: () => query(`SELECT ${taskFields} FROM tasks ORDER BY id DESC`),
     getTask: (id) => first(`SELECT ${taskFields} FROM tasks WHERE id = ?`, [id]),
     createTask(task) {

@@ -424,7 +424,7 @@ test('opening a version 1 database adds the optional task link without losing se
 
   const migrated = new Database(await readFile(path));
   try {
-    assert.deepEqual(migrated.exec('PRAGMA user_version')[0].values, [[2]]);
+    assert.deepEqual(migrated.exec('PRAGMA user_version')[0].values, [[3]]);
     assert.deepEqual(migrated.exec('SELECT task_id FROM sessions')[0].values, [[null]]);
   } finally {
     migrated.close();
@@ -531,12 +531,12 @@ test('daily backups rotate, restore the whole database, and reject unsafe input'
   assert.ok(names.includes(daily.name));
 });
 
-test('the database carries the query indexes without bumping the schema version', async (t) => {
+test('the database carries the query indexes and reports the current schema version', async (t) => {
   const {path} = await fixture(t);
   const {Database} = await initSqlJs();
   const db = new Database(await readFile(path));
   try {
-    assert.deepEqual(db.exec('PRAGMA user_version')[0].values, [[2]]);
+    assert.deepEqual(db.exec('PRAGMA user_version')[0].values, [[3]]);
     const names = db.exec("SELECT name FROM sqlite_master WHERE type = 'index'")[0].values.flat();
     for (const name of ['sessions_ended', 'sessions_date', 'sessions_task', 'tasks_status', 'tasks_completed', 'habit_completions_day', 'notes_updated']) {
       assert.ok(names.includes(name), `missing index ${name}`);
