@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import express from 'express';
+import initSqlJs from 'sql.js';
 import {createApiRouter} from '../server/api.mjs';
 import {withLocale} from '../server/i18n.mjs';
 import {openStore} from '../server/store.mjs';
@@ -57,7 +58,7 @@ async function fixture(t, routerOptions = {}) {
   const login = (passcode) => call('/auth/login', {method: 'POST', body: {passcode}});
 
   return {
-    path, call, login,
+    dir, path, call, login,
     async restart() { await stop(); await start(); },
   };
 }
@@ -148,4 +149,31 @@ test('an explicit environment passcode stays in charge of the app', async (t) =>
   const attempt = await call('/auth/passcode', {method: 'POST', token: session.body.token, body: {current: 'env-secret-01', next: 'masar-2026'}});
   assert.equal(attempt.status, 409);
   assert.match(attempt.body.error, /\p{Script=Arabic}/u);
+});
+
+test('restoring a backup made before the passcode existed never resets the lock', async (t) => {
+  const {call, login, restart, path, dir} = await fixture(t);
+  const first = await login('1234');
+  const changed = await call('/auth/passcode', {method: 'POST', token: first.body.token, body: {current: '1234', next: 'masar-2026'}});
+  assert.equal(changed.status, 200);
+  const session = await login('masar-2026');
+  assert.equal(session.status, 200);
+
+  // An older installation: same tables, no settings table, user_version 2.
+  const {Database} = await initSqlJs();
+  const legacy = new Database(await readFile(path));
+  legacy.run('DROP TABLE settings; PRAGMA user_version = 2;');
+  await mkdir(join(dir, 'backups'), {recursive: true});
+  await writeFile(join(dir, 'backups', 'life-2026-01-01.sqlite'), Buffer.from(legacy.export()));
+  legacy.close();
+
+  const restored = await call('/backups/life-2026-01-01.sqlite/restore', {method: 'POST', token: session.body.token, body: {}});
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.equal(restored.body.restored, true);
+
+  await restart();
+
+  // The passcode is a property of this device, so it survives the restore.
+  assert.equal((await login('1234')).status, 401);
+  assert.equal((await login('masar-2026')).status, 200);
 });
