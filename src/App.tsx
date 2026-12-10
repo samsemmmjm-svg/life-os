@@ -15,6 +15,8 @@ import {errorText} from './feedback';
 import {LanguagePicker} from './LanguagePicker';
 import {t as translate, type Key} from './i18n';
 import {useT} from './i18n/provider';
+import {BrandMark} from './logo';
+import {Splash} from './Splash';
 import {NoticeList, useNotices} from './notices';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus';
@@ -100,7 +102,7 @@ function Install() {
 
 function Brand() {
   const {t} = useT();
-  return <a className="brand" href="#home" aria-label={t('app.brand')}><span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M8 26h9l5-13h10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/><circle cx="32" cy="26" r="2.3" fill="currentColor"/></svg></span><span><strong>{t('app.name')}</strong><small>{t('app.tagline')}</small></span></a>;
+  return <a className="brand" href="#home" aria-label={t('app.brand')}><span className="brand-icon" aria-hidden="true"><BrandMark/></span><span><strong>{t('app.name')}</strong><small>{t('app.tagline')}</small></span></a>;
 }
 
 function PasscodeGate({onSuccess}: {onSuccess: () => void}) {
@@ -416,6 +418,7 @@ export default function App() {
     },
   };
   return <>
+    <Splash/>
     <a href="#content" className="skip-link" onClick={(event) => {event.preventDefault(); document.getElementById('content')?.focus();}}>{t('app.skip')}</a>
     <header className="app-header shell flex items-center justify-between gap-4">
       <Brand/>

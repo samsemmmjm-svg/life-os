@@ -265,3 +265,21 @@ body:has(dialog[open]) { overflow: hidden; }
 .language-picker button { font-weight: 650; }
 /* "Read more" chevrons point forward: left in RTL, mirrored in LTR. */
 [dir='ltr'] .arrow-forward { transform: scaleX(-1); }
+
+/* ---- Splash (first paint only) ---------------------------------------- */
+/* Only opacity/transform animate: cheap on weak phones, no blur filters. */
+.splash { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.15rem; padding: 2rem 1.5rem; background: radial-gradient(ellipse at 50% 38%, #1a2d43 0%, transparent 24rem), var(--bg); pointer-events: none; animation: splash-out 360ms ease-out 1.44s forwards; }
+.splash-glow { position: absolute; inset-block-start: 38%; inset-inline-start: 50%; width: min(72vw, 18rem); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, #81e5d433 0%, #81e5d412 45%, transparent 70%); animation: splash-glow 1.8s ease-in-out both; }
+.splash-mark { position: relative; display: grid; place-items: center; width: 116px; height: 116px; overflow: hidden; border: 1px solid #405b68; border-radius: 1.55rem; color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px #203c43, 0 22px 48px -26px var(--accent); animation: splash-mark 640ms cubic-bezier(.2, .75, .2, 1) both; }
+.splash-mark::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 36%, #ecf2fb2e 50%, transparent 64%); transform: translateX(-130%); animation: splash-shine 1.45s ease-in-out 260ms both; }
+.splash-name { margin: 0; color: var(--text); font-size: 1.5rem; font-weight: 850; line-height: 1.2; animation: splash-name 520ms ease-out 380ms both; }
+@keyframes splash-mark { from { opacity: 0; transform: scale(.86); } 62% { opacity: 1; } to { opacity: 1; transform: scale(1); } }
+@keyframes splash-name { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes splash-glow { 0% { opacity: 0; } 42% { opacity: 1; } 100% { opacity: .6; } }
+@keyframes splash-shine { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+@keyframes splash-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash, .splash-mark, .splash-mark::after, .splash-glow, .splash-name { animation: none !important; }
+  .splash-mark::after { opacity: 0; }
+  .splash { opacity: 1; }
+}
