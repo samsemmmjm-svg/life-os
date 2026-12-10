@@ -107,7 +107,7 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
     </section>
     {config && <Settings settings={settings} save={mutation.settings} onClose={() => setConfig(false)}/>}
     {edit && <SessionEditor session={edit} save={mutation.edit} onClose={() => setEdit(null)}/>}
-    {deleting && <ConfirmDelete name={titleOf(deleting)} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)} success={savedText('session', 'deleted', locale)}/>}
+    {deleting && <ConfirmDelete name={titleOf(deleting)} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
     {discarding && <Modal title={t('focus.discardTitle')} tone="danger" onClose={() => setDiscarding(false)}><div className="form-stack"><div className="notice" role="alert"><TriangleAlert size={19}/><span>{t('focus.discardBody')}</span></div><div className="form-actions"><button className="button danger" type="button" onClick={() => {timer.discard(); setDiscarding(false);}}>{t('focus.discardConfirm')}</button><button className="button secondary" type="button" onClick={() => setDiscarding(false)}>{t('common.cancel')}</button></div></div></Modal>}
     {switchTo && <Modal title={t('focus.switchTitle')} onClose={() => setSwitchTo(null)}><div className="form-stack"><p className="muted">{t('focus.switchBody')}</p><div className="form-actions"><button className="button danger" type="button" onClick={() => {timer.reset(switchTo, durationFor(switchTo, settings)); setSwitchTo(null);}}>{t('focus.switchConfirm')}</button><button className="button secondary" type="button" onClick={() => setSwitchTo(null)}>{t('focus.switchKeep')}</button></div></div></Modal>}
   </div>;

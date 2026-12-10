@@ -1,6 +1,6 @@
-import {useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
-import {api, authStatus, clearAuthToken, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
+import {api, authStatus, clearAuthToken, createBackup, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
 import {Backups} from './Backups';
 import {DataMenu} from './DataMenu';
 import {Dashboard} from './Dashboard';
@@ -10,14 +10,16 @@ import {Habits} from './Habits';
 import {Focus} from './Focus';
 import {dayKey, numeral} from './time';
 import {usePomodoro} from './timer';
-import {Empty, FormError, Modal, SubmitButton, useSubmit} from './ui';
-import {errorText} from './feedback';
+import {confirmMatches, DangerConfirm, Empty, FormError, Modal, SubmitButton, useSubmit} from './ui';
+import {errorText, savedText, type Entity} from './feedback';
 import {LanguagePicker} from './LanguagePicker';
 import {t as translate, type Key} from './i18n';
 import {useT} from './i18n/provider';
 import {BrandMark} from './logo';
 import {Splash} from './Splash';
 import {NoticeList, useNotices} from './notices';
+import {hideKey, pendingKey, showKey, undoWindow, visibleData, type UndoEntity} from './undo';
+import {dequeue, enqueue, isOfflineError, readOutbox, writeOutbox, type OutboxKind, type OutboxOp} from './outbox';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus';
 const links: {id: Page; label: Key; short: Key; icon: LucideIcon}[] = [
@@ -167,12 +169,18 @@ export default function App() {
   const [importing, setImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [quick, setQuick] = useState<'task' | 'note' | null>(null);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [outbox, setOutbox] = useState<OutboxOp[]>(readOutbox);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [importWord, setImportWord] = useState('');
+  const undoRef = useRef(new Map<string, number>());
+  const syncing = useRef(false);
   const {notify} = useNotices();
   const {t, locale} = useT();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportRef = useRef(false);
   const importRef = useRef(false);
-  const reload = () => setRevision((value) => value + 1);
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
   const mutate = useCallback((f: (before: Data) => Data) => setData((before) => before ? f(before) : before), []);
   const addSession = useCallback((session: Session) => mutate((before) => ({...before, sessions: putRow(before.sessions, session)})), [mutate]);
   const timer = usePomodoro(addSession);
@@ -186,6 +194,117 @@ export default function App() {
     }
     return false;
   }, []);
+
+  /**
+   * A1: the row disappears immediately, but the DELETE only leaves the browser
+   * when the undo window ends, so every field (completion date, streaks) stays
+   * exactly as it was.
+   */
+  const deferDelete = (entity: UndoEntity, id: number | string, path: string, apply: (before: Data) => Data, queue?: OutboxKind) => {
+    const key = pendingKey(entity, id);
+    setHidden((rows) => hideKey(rows, key));
+    const finish = async () => {
+      undoRef.current.delete(key);
+      try {
+        await api(path, 'DELETE');
+        mutate(apply);
+        setHidden((rows) => showKey(rows, key));
+        return;
+      } catch (error) {
+        if (queue && isOfflineError(error)) {
+          const op: OutboxOp = {id: `delete-${queue}-${String(id)}-${Date.now()}`, kind: queue, op: 'delete', targetId: Number(id), at: Date.now()};
+          setOutbox((rows) => writeOutbox(enqueue(rows, op)));
+          notify('success', t('undo.queued'));
+          return;
+        }
+        if (handleApiError(error)) return;
+        setHidden((rows) => showKey(rows, key));
+        notify('error', errorText(error, 'error.save', locale));
+      }
+    };
+    const timer = window.setTimeout(() => {void finish();}, undoWindow);
+    undoRef.current.set(key, timer);
+    const label = entity === 'tasks' ? 'task' : entity === 'notes' ? 'note' : entity === 'habits' ? 'habit' : 'session';
+    notify('success', savedText(label as Entity, 'deleted', locale), {
+      label: t('common.undo'),
+      duration: undoWindow,
+      run: () => {
+        const pending = undoRef.current.get(key);
+        if (pending !== undefined) window.clearTimeout(pending);
+        undoRef.current.delete(key);
+        setHidden((rows) => showKey(rows, key));
+        notify('success', t('undo.restored'));
+      },
+    });
+  };
+
+  const queueCreate = (kind: OutboxKind, input: TaskInput | NoteInput): Task | Note => {
+    const at = Date.now();
+    const stamp = new Date(at).toISOString();
+    setOutbox((rows) => writeOutbox(enqueue(rows, {id: `create-${kind}-${at}`, kind, op: 'create', body: {...input}, at})));
+    if (kind === 'task') {
+      const taskInput = input as TaskInput;
+      const row: Task = {...taskInput, id: -at, createdAt: stamp, updatedAt: stamp, completedDate: taskInput.status === 'done' ? date : null};
+      mutate((before) => ({...before, tasks: [row, ...before.tasks]}));
+      notify('success', t('offline.queued'));
+      return row;
+    }
+    const row: Note = {...(input as NoteInput), id: -at, createdAt: stamp, updatedAt: stamp};
+    mutate((before) => ({...before, notes: [row, ...before.notes]}));
+    notify('success', t('offline.queued'));
+    return row;
+  };
+
+  /** Replays queued creates/deletes once the server answers again. */
+  const flushOutbox = useCallback(async () => {
+    if (syncing.current) return;
+    const queued = readOutbox();
+    if (!queued.length) return;
+    syncing.current = true;
+    let sent = 0;
+    let dropped = 0;
+    for (const op of queued) {
+      try {
+        if (op.op === 'create') {
+          const row = op.kind === 'task'
+            ? await api<Task>(listFor('/tasks', date), 'POST', {...op.body, date})
+            : await api<Note>('/notes', 'POST', op.body);
+          const tempId = -op.at;
+          mutate((before) => op.kind === 'task'
+            ? {...before, tasks: putRow(before.tasks.filter((item) => item.id !== tempId), row as Task)}
+            : {...before, notes: putRow(before.notes.filter((item) => item.id !== tempId), row as Note)});
+        } else if (op.targetId !== undefined) {
+          await api(op.kind === 'task' ? `/tasks/${op.targetId}` : `/notes/${op.targetId}`, 'DELETE');
+          mutate((before) => op.kind === 'task'
+            ? {...before, tasks: before.tasks.filter((item) => item.id !== op.targetId)}
+            : {...before, notes: before.notes.filter((item) => item.id !== op.targetId)});
+          setHidden((rows) => showKey(rows, pendingKey(op.kind === 'task' ? 'tasks' : 'notes', op.targetId as number)));
+        }
+        sent += 1;
+        setOutbox((rows) => writeOutbox(dequeue(rows, op.id)));
+      } catch (error) {
+        if (isOfflineError(error) || (error instanceof ApiError && error.status === 401)) {
+          if (error instanceof ApiError) handleApiError(error);
+          break;
+        }
+        if (error instanceof ApiError && error.status >= 500) break;
+        dropped += 1;
+        if (op.op === 'create') {
+          const tempId = -op.at;
+          mutate((before) => op.kind === 'task'
+            ? {...before, tasks: before.tasks.filter((item) => item.id !== tempId)}
+            : {...before, notes: before.notes.filter((item) => item.id !== tempId)});
+        }
+        setOutbox((rows) => writeOutbox(dequeue(rows, op.id)));
+      }
+    }
+    if (sent) {
+      notify('success', t('offline.synced', {count: numeral(sent, locale)}));
+      reload();
+    }
+    if (dropped) notify('error', t('offline.dropped'));
+    syncing.current = false;
+  }, [date, handleApiError, locale, mutate, notify, reload, t]);
 
   useEffect(() => {
     const route = () => {setPage(readPage()); window.scrollTo({top: 0, behavior: 'instant'});};
@@ -229,12 +348,32 @@ export default function App() {
     return () => controller.abort();
   }, [date, revision, handleApiError, t]);
   useEffect(() => {
-    const reconnect = () => setRevision((value) => value + 1);
+    const reconnect = () => {setRevision((value) => value + 1); void flushOutbox();};
+    const offline = () => setOnline(false);
+    const back = () => setOnline(true);
     window.addEventListener('online', reconnect);
-    return () => window.removeEventListener('online', reconnect);
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', back);
+    return () => {window.removeEventListener('online', reconnect); window.removeEventListener('offline', offline); window.removeEventListener('online', back);};
+  }, [flushOutbox]);
+  const flushRef = useRef(flushOutbox);
+  flushRef.current = flushOutbox;
+  useEffect(() => {void flushRef.current();}, []);
+  useEffect(() => {
+    const timers = undoRef.current;
+    return () => {for (const timer of timers.values()) window.clearTimeout(timer); timers.clear();};
   }, []);
+  // A7: the tab title announces a finished session even from another page.
+  useEffect(() => {
+    if (!timer.alert) return;
+    const previous = document.title;
+    document.title = `⏰ ${t('app.name')}`;
+    return () => {document.title = previous;};
+  }, [timer.alert, t]);
 
   const logout = async () => {
+    for (const timer of undoRef.current.values()) window.clearTimeout(timer);
+    undoRef.current.clear();
     await logoutSession();
     setData(null);
     setLocked(true);
@@ -282,22 +421,33 @@ export default function App() {
     if (!pendingImport || importRef.current) return;
     importRef.current = true;
     setImporting(true);
+    let manualCopy = '';
     try {
-      const result = await api<{imported: boolean; summary: ImportSummary}>(
+      // A6: keep a copy of the current state next to the file being imported,
+      // so a valid-but-wrong backup can always be walked back.
+      manualCopy = (await createBackup()).backup?.name ?? '';
+    } catch {
+      // The server import runs in a transaction, so a failure still changes nothing.
+    }
+    try {
+      const result = await api<{imported: boolean; summary: ImportSummary; safetyCopy?: string}>(
         listFor('/backup/import', date),
         'POST',
         pendingImport.payload
       );
       setPendingImport(null);
+      setImportWord('');
       reload();
       const s = result.summary;
-      notify('success', t('backup.imported', {tasks: s.tasksCount, notes: s.notesCount, habits: s.habitsCount, sessions: s.sessionsCount}));
+      const copy = result.safetyCopy || manualCopy;
+      const base = t('backup.imported', {tasks: s.tasksCount, notes: s.notesCount, habits: s.habitsCount, sessions: s.sessionsCount});
+      notify('success', copy ? `${base} ${t('backup.safetyCreated', {name: copy})}` : base);
     } catch (error) {
       if (handleApiError(error)) {
         setPendingImport(null);
         return;
       }
-      notify('error', errorText(error, 'backup.importFailed', locale));
+      notify('error', `${errorText(error, 'backup.importFailed', locale)} ${t('backup.importSafeHint')}`);
     } finally {
       importRef.current = false;
       setImporting(false);
@@ -316,42 +466,50 @@ export default function App() {
   const taskMutation = {
     toggle: toggleTask,
     async save(input: TaskInput, id?: number) {
+      if (id) {
+        try {
+          return syncTask(await api<Task>(`/tasks/${id}`, 'PATCH', {...input, date}));
+        } catch (error) {
+          handleApiError(error);
+          throw error;
+        }
+      }
       try {
-        return syncTask(await api<Task>(id ? `/tasks/${id}` : '/tasks', id ? 'PATCH' : 'POST', {...input, date}));
+        return syncTask(await api<Task>('/tasks', 'POST', {...input, date}));
       } catch (error) {
+        if (isOfflineError(error)) return queueCreate('task', input) as Task;
         handleApiError(error);
         throw error;
       }
     },
     async remove(id: number) {
-      try {
-        await api(`/tasks/${id}`, 'DELETE');
-        mutate((before) => ({...before, tasks: before.tasks.filter((item) => item.id !== id)}));
-      } catch (error) {
-        handleApiError(error);
-        throw error;
-      }
+      deferDelete('tasks', id, `/tasks/${id}`, (before) => ({...before, tasks: before.tasks.filter((item) => item.id !== id)}), 'task');
     },
   };
   const noteMutation = {
     async save(input: NoteInput, id?: number) {
+      if (id) {
+        try {
+          const note = await api<Note>(`/notes/${id}`, 'PATCH', input);
+          mutate((before) => ({...before, notes: putRow(before.notes, note)}));
+          return note;
+        } catch (error) {
+          handleApiError(error);
+          throw error;
+        }
+      }
       try {
-        const note = await api<Note>(id ? `/notes/${id}` : '/notes', id ? 'PATCH' : 'POST', input);
+        const note = await api<Note>('/notes', 'POST', input);
         mutate((before) => ({...before, notes: putRow(before.notes, note)}));
         return note;
       } catch (error) {
+        if (isOfflineError(error)) return queueCreate('note', input) as Note;
         handleApiError(error);
         throw error;
       }
     },
     async remove(id: number) {
-      try {
-        await api(`/notes/${id}`, 'DELETE');
-        mutate((before) => ({...before, notes: before.notes.filter((item) => item.id !== id)}));
-      } catch (error) {
-        handleApiError(error);
-        throw error;
-      }
+      deferDelete('notes', id, `/notes/${id}`, (before) => ({...before, notes: before.notes.filter((item) => item.id !== id)}), 'note');
     },
   };
   const syncHabit = (habit: Habit) => {mutate((before) => ({...before, habits: putRow(before.habits, habit)})); return habit;};
@@ -374,13 +532,7 @@ export default function App() {
       }
     },
     async remove(id: number) {
-      try {
-        await api(`/habits/${id}`, 'DELETE');
-        mutate((before) => ({...before, habits: before.habits.filter((item) => item.id !== id)}));
-      } catch (error) {
-        handleApiError(error);
-        throw error;
-      }
+      deferDelete('habits', id, `/habits/${id}`, (before) => ({...before, habits: before.habits.filter((item) => item.id !== id)}));
     },
   };
   const focusMutation = {
@@ -405,19 +557,15 @@ export default function App() {
       }
     },
     async remove(id: string) {
-      try {
-        await api(`/sessions/${encodeURIComponent(id)}`, 'DELETE');
-        mutate((before) => ({...before, sessions: before.sessions.filter((item) => item.id !== id)}));
-      } catch (error) {
-        handleApiError(error);
-        throw error;
-      }
+      deferDelete('sessions', id, `/sessions/${encodeURIComponent(id)}`, (before) => ({...before, sessions: before.sessions.filter((item) => item.id !== id)}));
     },
     async complete(taskId: number) {
       const task = data?.tasks.find((item) => item.id === taskId);
       if (task) await toggleTask(task);
     },
   };
+  // Pages only ever see rows that are not waiting out an undo window.
+  const visible = useMemo<Data>(() => data ? visibleData(data, hidden) : {tasks: [], notes: [], habits: [], sessions: [], timerSettings: {focusMinutes: 25, breakMinutes: 5}}, [data, hidden]);
   return <>
     <Splash/>
     <a href="#content" className="skip-link" onClick={(event) => {event.preventDefault(); document.getElementById('content')?.focus();}}>{t('app.skip')}</a>
@@ -471,6 +619,13 @@ export default function App() {
     </header>
     <main id="content" className="shell main-shell" tabIndex={-1}>
       <NoticeList/>
+      {!online && (
+        <div className="notice offline-bar" role="status" aria-live="polite">
+          <CircleAlert size={19}/>
+          <span>{t('offline.bar')}{outbox.length > 0 ? ` ${t('offline.pending', {count: numeral(outbox.length, locale)})}` : ''}</span>
+          <button type="button" className="text-button" onClick={() => {reload(); void flushOutbox();}}>{t('offline.retry')}</button>
+        </div>
+      )}
       {weakPasscode && passcodeNotice && !locked && (
         <div className="notice top-notice" role="alert">
           <KeyRound size={19}/>
@@ -483,7 +638,7 @@ export default function App() {
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button></div>}
         {page === 'home' && <Dashboard
           date={date}
-          data={data}
+          data={visible}
           toggle={toggleTask}
           track={(id, done) => trackHabit(id, date, done)}
           onNewTask={() => setQuick('task')}
@@ -491,10 +646,10 @@ export default function App() {
           onStartFocus={() => {if (!timer.running) timer.start(data.timerSettings.focusMinutes); location.hash = '#focus';}}
           saveNote={noteMutation.save}
         />}
-        {page === 'tasks' && <Tasks tasks={data.tasks} date={date} mutation={taskMutation}/>}
-        {page === 'notes' && <Notes notes={data.notes} mutation={noteMutation}/>}
-        {page === 'habits' && <Habits habits={data.habits} date={date} mutation={habitMutation}/>}
-        {page === 'focus' && <Focus timer={timer} date={date} tasks={data.tasks} settings={data.timerSettings} sessions={data.sessions} mutation={focusMutation}/>}
+        {page === 'tasks' && <Tasks tasks={visible.tasks} date={date} mutation={taskMutation}/>}
+        {page === 'notes' && <Notes notes={visible.notes} mutation={noteMutation}/>}
+        {page === 'habits' && <Habits habits={visible.habits} date={date} mutation={habitMutation}/>}
+        {page === 'focus' && <Focus timer={timer} date={date} tasks={visible.tasks} settings={data.timerSettings} sessions={visible.sessions} mutation={focusMutation}/>}
       </>}
       {showDataMenu && (
         <DataMenu
@@ -528,9 +683,11 @@ export default function App() {
               <li>{t('back.sessions')}: <strong>{numeral(pendingImport.counts.sessions, locale)}</strong></li>
             </ul>
             {pendingImport.exportedAt && <p className="muted" style={{margin: 0}}>{t('backup.exportedAt')} {pendingImport.exportedAt}</p>}
+            <p className="muted" style={{margin: 0}}>{t('backup.importSafeHint')}</p>
+            <DangerConfirm id="import-confirm" word={t('confirm.word')} value={importWord} onChange={setImportWord}/>
             <div className="form-actions">
-              <button type="button" className="button secondary" onClick={() => setPendingImport(null)} disabled={importing}>{t('common.cancel')}</button>
-              <button type="button" className="button primary" onClick={() => void confirmImport()} disabled={importing}>
+              <button type="button" className="button secondary" onClick={() => {setPendingImport(null); setImportWord('');}} disabled={importing}>{t('common.cancel')}</button>
+              <button type="button" className="button primary" onClick={() => void confirmImport()} disabled={importing || !confirmMatches(importWord, t('confirm.word'))}>
                 {importing ? <><LoaderCircle className="spin" size={16}/>{t('backup.importing')}</> : t('backup.confirmAction')}
               </button>
             </div>

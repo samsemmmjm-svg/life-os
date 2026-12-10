@@ -375,6 +375,14 @@ export async function openStore(filePath) {
     updateSession: (id, {label, taskId}) => mutate(() => first(`UPDATE sessions SET label = ?, task_id = ? WHERE id = ? RETURNING ${sessionFields}`, [label, taskId, id])),
     deleteSession: (id) => mutate(() => first('DELETE FROM sessions WHERE id = ? RETURNING id', [id])),
 
+    /** Snapshot taken right before a destructive import, so it can be walked back. */
+    createSafetyCopy() {
+      mkdirSync(backupDir, {recursive: true, mode: 0o700});
+      const name = `pre-restore-${stampKey()}.sqlite`;
+      writeSnapshot(join(backupDir, name), lastGood ?? db.export());
+      pruneBackups();
+      return {name};
+    },
     createBackup({force = false} = {}) {
       mkdirSync(backupDir, {recursive: true, mode: 0o700});
       const name = `life-${localDayKey()}.sqlite`;

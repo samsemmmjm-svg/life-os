@@ -5,11 +5,11 @@ import {useT} from './i18n/provider';
 
 type NoticesValue = {
   items: Notice[];
-  notify: (tone: NoticeTone, text: string) => void;
+  notify: (tone: NoticeTone, text: string, action?: {label: string; run: () => void; duration?: number}) => string;
   dismiss: (id: string) => void;
 };
 
-const fallback: NoticesValue = {items: [], notify: () => undefined, dismiss: () => undefined};
+const fallback: NoticesValue = {items: [], notify: () => '', dismiss: () => undefined};
 const NoticesContext = createContext<NoticesValue>(fallback);
 
 const lifetime = {success: 5_000, error: 9_000};
@@ -28,11 +28,13 @@ export function NoticeProvider({children}: {children: ReactNode}) {
     }
   }, []);
 
-  const notify = useCallback((tone: NoticeTone, text: string) => {
+  const notify = useCallback((tone: NoticeTone, text: string, action?: {label: string; run: () => void; duration?: number}) => {
     counter.current += 1;
-    const notice: Notice = {id: `notice-${counter.current}`, tone, text};
+    const notice: Notice = {id: `notice-${counter.current}`, tone, text, ...(action ? {action: {label: action.label, run: action.run}} : {})};
     setItems((list) => addNotice(list, notice));
-    timers.current.set(notice.id, window.setTimeout(() => dismiss(notice.id), lifetime[tone]));
+    const span = action?.duration ?? lifetime[tone];
+    timers.current.set(notice.id, window.setTimeout(() => dismiss(notice.id), span));
+    return notice.id;
   }, [dismiss]);
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function NoticeList() {
     >
       {notice.tone === 'success' ? <CheckCircle2 size={19}/> : <CircleAlert size={19}/>}
       <span>{notice.text}</span>
+      {notice.action && <button type="button" className="text-button notice-action" onClick={() => {notice.action?.run(); dismiss(notice.id);}}>{notice.action.label}</button>}
       <button type="button" className="icon-button" aria-label={t('common.hideNotice')} onClick={() => dismiss(notice.id)}><X size={17}/></button>
     </div>)}
   </div>;

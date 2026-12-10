@@ -3,7 +3,7 @@ import {ArchiveRestore, CheckCircle2, Database, LoaderCircle, RotateCw, Triangle
 import {createBackup, getBackupLimits, getBackups, restoreBackup, type Backup, type BackupLimits, type RestoreResult} from './api';
 import {backupMoment, backupTitle, countsText, formatSize, retentionText, restoreSummary} from './backupView';
 import {useT} from './i18n/provider';
-import {Empty, FormError, Modal, useSubmit} from './ui';
+import {confirmMatches, DangerConfirm, Empty, FormError, Modal, useSubmit} from './ui';
 
 export function Backups({onClose, onRestored}: {onClose: () => void; onRestored: (message: string) => void}) {
   const {t, locale} = useT();
@@ -12,6 +12,7 @@ export function Backups({onClose, onRestored}: {onClose: () => void; onRestored:
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirming, setConfirming] = useState<Backup | null>(null);
+  const [word, setWord] = useState('');
   const [result, setResult] = useState<RestoreResult | null>(null);
   const submit = useSubmit();
 
@@ -71,12 +72,13 @@ export function Backups({onClose, onRestored}: {onClose: () => void; onRestored:
         </div>
         <p className="muted" style={{margin: 0}}>{countsText(confirming.counts, locale)}</p>
         <p className="muted" style={{margin: 0}}>{t('back.safetyNote')}</p>
+        <DangerConfirm id="restore-confirm" word={t('confirm.word')} value={word} onChange={setWord}/>
         <FormError error={submit.error}/>
         <div className="form-actions">
-          <button type="button" className="button danger" disabled={submit.busy} onClick={() => restore(confirming)}>
+          <button type="button" className="button danger" disabled={submit.busy || !confirmMatches(word, t('confirm.word'))} onClick={() => restore(confirming)}>
             {submit.busy ? <><LoaderCircle className="spin" size={17}/>{t('back.restoring')}</> : t('back.restoreNow')}
           </button>
-          <button type="button" className="button secondary" disabled={submit.busy} onClick={() => {setConfirming(null); submit.reset();}}>{t('common.cancel')}</button>
+          <button type="button" className="button secondary" disabled={submit.busy} onClick={() => {setConfirming(null); setWord(''); submit.reset();}}>{t('common.cancel')}</button>
         </div>
       </> : <>
         <p className="muted" style={{margin: 0}}>{limits ? retentionText(limits.daily, limits.safety, locale) : t('back.limitsFallback')}</p>
@@ -93,7 +95,7 @@ export function Backups({onClose, onRestored}: {onClose: () => void; onRestored:
               <h3 dir="auto">{backupTitle(backup, locale)}</h3>
               <p className="muted">{backupMoment(backup.createdAt, locale)} · {formatSize(backup.size, locale)} · {countsText(backup.counts, locale)}</p>
             </div>
-            <button type="button" className="button secondary" disabled={submit.busy} aria-label={t('back.restoreAria', {title: backupTitle(backup, locale)})} onClick={() => {setNotice(''); submit.reset(); setConfirming(backup);}}>{t('back.restore')}</button>
+            <button type="button" className="button secondary" disabled={submit.busy} aria-label={t('back.restoreAria', {title: backupTitle(backup, locale)})} onClick={() => {setNotice(''); setWord(''); submit.reset(); setConfirming(backup);}}>{t('back.restore')}</button>
           </li>)}</ul>
           : <Empty icon={Database} title={t('back.empty')} text={t('back.emptyText')} action={<button type="button" className="button secondary" disabled={submit.busy} onClick={backupNow}><RotateCw size={17}/>{t('back.createNow')}</button>}/>}
       </>}
