@@ -1,9 +1,11 @@
-import {useMemo, useRef, useState} from 'react';
-import {CalendarDays, ClipboardList, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {Bookmark, CalendarDays, ClipboardList, NotebookPen, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
 import {priorities, statuses, type Priority, type Status, type Task, type TaskInput} from './api';
 import {savedText, taskToggleText} from './feedback';
 import {useT} from './i18n/provider';
 import {filterTasks, hasActiveFilters, quickFilterKeys, quickFilters, type QuickFilter} from './taskFilter';
+import {readPins, sortPinned, togglePin as flipPin, writePins, taskPinKey} from './pins';
+import {readLinks, notesForTask} from './links';
 import {numeral, shortDay} from './time';
 import {CheckButton, ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useFormDraft, useSubmit} from './ui';
 
@@ -13,21 +15,24 @@ export const orderTasks = (a: Task, b: Task) => ranking[a.priority] - ranking[b.
 
 type Mutation = {save: (task: TaskInput, id?: number) => Promise<Task>; remove: (id: number) => Promise<unknown>; toggle: (task: Task) => Promise<Task>};
 
-export function TaskRow({task, onEdit, onDelete, onToggle}: {task: Task; onEdit?: () => void; onDelete?: () => void; onToggle: () => Promise<unknown>}) {
+export function TaskRow({task, onEdit, onDelete, onToggle, pinned, onPin, noteCount}: {task: Task; onEdit?: () => void; onDelete?: () => void; onToggle: () => Promise<unknown>; pinned?: boolean; onPin?: () => void; noteCount?: number}) {
   const {t, locale} = useT();
   const submit = useSubmit();
   const priority = priorities(locale)[task.priority];
   const pending = task.id < 0;
+  const pinLabel = t(pinned ? 'tasks.unpinAria' : 'tasks.pinAria', {title: task.title});
   return <li className={`task-row panel${pending ? ' is-pending' : ''}`} data-task-id={task.id}>
     <div className="task-main flex items-start gap-3">
       <CheckButton done={task.status === 'done'} busy={submit.busy} disabled={pending} label={t(task.status === 'done' ? 'tasks.reopen' : 'tasks.complete', {title: task.title})} onClick={() => void submit.run(onToggle, taskToggleText(task.status !== 'done', locale))}/>
       <div className="min-w-0 grow">
-        <h3 dir="auto" className={task.status === 'done' ? 'completed-title' : ''}>{task.title}{pending && <span className="pending-badge">{t('offline.pendingBadge')}</span>}</h3>
+        <h3 dir="auto" className={task.status === 'done' ? 'completed-title' : ''}>{task.title}{pinned && <span className="pin-badge">{t('tasks.pinnedLabel')}</span>}{pending && <span className="pending-badge">{t('offline.pendingBadge')}</span>}</h3>
         {task.details && <p className="item-description" dir="auto">{task.details}</p>}
         <div className="meta-row"><span className={`priority ${task.priority}`}><span className="priority-dot"/>{priority}</span>
-          {task.dueDate && <span className="item-date"><CalendarDays size={14}/>{shortDay(task.dueDate, locale)}</span>}</div>
+          {task.dueDate && <span className="item-date"><CalendarDays size={14}/>{shortDay(task.dueDate, locale)}</span>}
+          {noteCount ? <span className="item-date" title={t('tasks.notesCount', {count: numeral(noteCount, locale)})}><NotebookPen size={14}/>{numeral(noteCount, locale)}</span> : null}</div>
       </div>
-      {(onEdit || onDelete) && !pending && <div className="row-actions">
+      {(onEdit || onDelete || onPin) && !pending && <div className="row-actions">
+        {onPin && <button className={`icon-button pin-button${pinned ? ' is-on' : ''}`} type="button" aria-pressed={Boolean(pinned)} aria-label={pinLabel} title={pinLabel} onClick={onPin}><Bookmark size={17} fill={pinned ? 'currentColor' : 'none'}/></button>}
         {onEdit && <button className="icon-button" type="button" aria-label={t('tasks.editAria', {title: task.title})} onClick={onEdit}><Pencil size={17}/></button>}
         {onDelete && <button className="icon-button destructive" type="button" aria-label={t('tasks.deleteAria', {title: task.title})} onClick={onDelete}><Trash2 size={17}/></button>}
       </div>}
@@ -36,7 +41,7 @@ export function TaskRow({task, onEdit, onDelete, onToggle}: {task: Task; onEdit?
   </li>;
 }
 
-export function TaskEditor({task, initialStatus, onClose, save}: {task?: Task; initialStatus: Status; onClose: () => void; save: Mutation['save']}) {
+export function TaskEditor({task, initialStatus, initialTitle, onClose, save}: {task?: Task; initialStatus: Status; initialTitle?: string; onClose: () => void; save: Mutation['save']}) {
   const {t, locale} = useT();
   const draft = useFormDraft('task.new', !task);
   const submit = useSubmit(() => {if (!task) draft.clear(); onClose();});
@@ -52,7 +57,7 @@ export function TaskEditor({task, initialStatus, onClose, save}: {task?: Task; i
       void submit.run(() => save({title: String(fields.get('title')).trim(), details: String(fields.get('details')).trim(), status: fields.get('status') as Status, priority: fields.get('priority') as Priority, dueDate: String(fields.get('dueDate')) || null}, task?.id), savedText('task', task ? 'updated' : 'created', locale));
     }}>
       {draft.hasRestored && <p className="draft-hint muted">{t('draft.restored')} <button type="button" className="text-button" onClick={() => draft.clear()}>{t('draft.discard')}</button></p>}
-      <Label id="task-title" text={t('tasks.titleField')}><input id="task-title" name="title" placeholder={t('tasks.titlePlaceholder')} dir="auto" required maxLength={120} defaultValue={task?.title ?? seed.title} autoFocus/></Label>
+      <Label id="task-title" text={t('tasks.titleField')}><input id="task-title" name="title" placeholder={t('tasks.titlePlaceholder')} dir="auto" required maxLength={120} defaultValue={task?.title ?? initialTitle ?? seed.title} autoFocus/></Label>
       <Label id="task-details" text={t('tasks.details')}><textarea id="task-details" name="details" placeholder={t('tasks.detailsPlaceholder')} dir="auto" rows={3} maxLength={2000} defaultValue={task?.details ?? seed.details}/></Label>
       <div className="form-grid">
         <Label id="task-status" text={t('tasks.status')}><select id="task-status" name="status" defaultValue={task?.status ?? statusSeed ?? initialStatus}>{board.map((status) => <option key={status} value={status}>{statusName[status]}</option>)}</select></Label>
@@ -65,19 +70,30 @@ export function TaskEditor({task, initialStatus, onClose, save}: {task?: Task; i
   </Modal>;
 }
 
-export function Tasks({tasks, date, mutation}: {tasks: Task[]; date: string; mutation: Mutation}) {
+export function Tasks({tasks, date, mutation, seed}: {tasks: Task[]; date: string; mutation: Mutation; seed?: {text: string; at: number}}) {
   const {t, locale} = useT();
+  const [pins, setPins] = useState<number[]>(() => readPins(undefined, taskPinKey));
+  const linkCounts = useMemo(() => {
+    const links = readLinks();
+    const counts = new Map<number, number>();
+    for (const id of new Set(Object.values(links))) counts.set(id, notesForTask(links, id));
+    return counts;
+  }, []);
   const [active, setActive] = useState<Status>('today');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(seed?.text ?? '');
   const [quick, setQuick] = useState<QuickFilter>('all');
   const [edit, setEdit] = useState<Task | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const statusName = statuses(locale);
   const filtered = hasActiveFilters({query, quick});
+  useEffect(() => {
+    if (seed?.at) setQuery(seed.text);
+  }, [seed?.at, seed?.text]);
   const shown = useMemo(
-    () => filterTasks(tasks, {status: active, query, quick, today: date, locale}).sort(orderTasks),
-    [tasks, active, query, quick, date, locale],
+    () => sortPinned(filterTasks(tasks, {status: active, query, quick, today: date, locale}).sort(orderTasks), pins, orderTasks),
+    [tasks, active, query, quick, date, locale, pins],
   );
+  const pin = (id: number) => setPins((before) => writePins(flipPin(before, id), undefined, taskPinKey));
   return <div className="content-stack">
     <div className="page-intro flex items-start justify-between gap-3">
       <div><h1>{t('tasks.title')}</h1><p>{t('tasks.text')}</p></div>
@@ -97,7 +113,7 @@ export function Tasks({tasks, date, mutation}: {tasks: Task[]; date: string; mut
         {quickFilters.map((filter) => <button key={filter} type="button" className="chip" data-filter={filter} aria-pressed={quick === filter} onClick={() => setQuick(filter)}>{t(quickFilterKeys[filter])}</button>)}
       </div>
     </div>
-    {shown.length ? <ul className="items">{shown.map((task) => <TaskRow key={task.id} task={task} onEdit={() => setEdit(task)} onDelete={() => setDeleting(task)} onToggle={() => mutation.toggle(task)}/>)}</ul>
+    {shown.length ? <ul className="items">{shown.map((task) => <TaskRow key={task.id} task={task} pinned={pins.includes(task.id)} onPin={() => pin(task.id)} noteCount={linkCounts.get(task.id)} onEdit={() => setEdit(task)} onDelete={() => setDeleting(task)} onToggle={() => mutation.toggle(task)}/>)}</ul>
       : filtered
         ? <Empty icon={Search} title={t('tasks.noMatches')} text={t('tasks.noMatchesText')} action={<button type="button" className="button secondary" onClick={() => {setQuery(''); setQuick('all');}}>{t('tasks.clearFilters')}</button>}/>
         : <Empty icon={ClipboardList} title={active === 'done' ? t('tasks.emptyDone') : t('tasks.empty')} text={active === 'done' ? t('tasks.emptyDoneText') : t('tasks.emptyText')} action={active === 'done' ? undefined : <button type="button" className="button secondary" onClick={() => setEdit('new')}><Plus size={17}/>{t('tasks.add')}</button>}/>}

@@ -1,12 +1,15 @@
-import {ArrowLeft, CalendarDays, Check, ClipboardList, NotebookPen, Plus, Sprout, Timer} from 'lucide-react';
+import {useEffect, useMemo, useState} from 'react';
+import {ArrowLeft, CalendarDays, Check, ClipboardList, MoonStar, NotebookPen, Plus, Sprout, Target, Timer} from 'lucide-react';
 import {type Data, type Task} from './api';
 import {habitToggleText} from './feedback';
 import {useT} from './i18n/provider';
 import {weekStats} from './stats';
-import {fullDay, numeral, weekday} from './time';
+import {fullDay, numeral, remainingToday, weekday} from './time';
 import {orderTasks, TaskRow} from './Tasks';
 import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
 import {WeeklyReview} from './WeeklyReview';
+import {planForWeek, readPlan} from './plan';
+import {readPins, sortPinned, taskPinKey} from './pins';
 import {type Note, type NoteInput} from './api';
 
 function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onToggle: () => Promise<unknown>}) {
@@ -16,7 +19,7 @@ function TodayHabit({name, done, onToggle}: {name: string; done: boolean; onTogg
   return <li className="mini-habit"><div className="flex items-center gap-3"><CheckButton done={done} busy={submit.busy} onClick={() => void submit.run(onToggle, habitToggleText(!done, locale))} label={action}/><span dir="auto">{name}</span></div><FormError error={submit.error}/></li>;
 }
 
-export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, saveNote}: {
+export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onStartFocus, onEvening, saveNote}: {
   date: string;
   data: Data;
   toggle: (task: Task) => Promise<Task>;
@@ -24,11 +27,22 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
   onNewTask: () => void;
   onNewNote: () => void;
   onStartFocus: () => void;
+  onEvening: () => void;
   saveNote: (input: NoteInput) => Promise<Note>;
 }) {
   const {t, locale} = useT();
   const done = data.tasks.filter((task) => task.status === 'done' && task.completedDate === date).length;
-  const today = data.tasks.filter((task) => task.status === 'today' || (task.status === 'upcoming' && task.dueDate === date)).sort(orderTasks);
+  const taskPins = readPins(undefined, taskPinKey);
+  const today = sortPinned(data.tasks.filter((task) => task.status === 'today' || (task.status === 'upcoming' && task.dueDate === date)).sort(orderTasks), taskPins, orderTasks);
+  const [planTick, setPlanTick] = useState(0);
+  const weekGoals = useMemo(() => planForWeek(readPlan(), date), [date, planTick]);
+  const [left, setLeft] = useState(remainingToday);
+  useEffect(() => {
+    const tick = window.setInterval(() => setLeft(remainingToday()), 30_000);
+    return () => window.clearInterval(tick);
+  }, []);
+  const leftHours = Math.floor(left / 3_600_000);
+  const leftMinutes = Math.floor((left % 3_600_000) / 60_000);
   const total = done + today.length;
   const pct = total ? Math.round(100 * done / total) : 0;
   const habits = data.habits.filter((habit) => habit.doneToday).length;
@@ -36,7 +50,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
   const week = weekStats(data.sessions, data.tasks, date, locale);
   const busiest = Math.max(...week.days.map((day) => day.focusMinutes), 1);
   return <div className="content-stack dashboard">
-    <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date, locale)}</p><h1>{t('dash.title')}</h1><p>{t('dash.text')}</p></div>
+    <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date, locale)}<span className="day-left">{leftHours >= 1 ? t('day.left', {hours: numeral(leftHours, locale), minutes: numeral(leftMinutes, locale)}) : t('day.leftMinutes', {minutes: numeral(leftMinutes, locale)})}</span></p><h1>{t('dash.title')}</h1><p>{t('dash.text')}</p></div>
     <div className="today-overview panel" aria-label={t('dash.overview')}>
       <div className="overview-head"><span className="mini-icon"><Check size={21} strokeWidth={2.5}/></span><h2>{t('dash.progress')}</h2></div>
       <div className="overview-value"><strong>{numeral(done, locale)}</strong><span>{t('dash.ofTasks', {total: numeral(total, locale)})}</span></div>
@@ -44,7 +58,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
       <p className="muted">{total ? t('dash.remaining', {count: numeral(today.length, locale)}) : t('dash.addFirst')}</p>
       <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b>{numeral(minutes, locale)} {t('unit.minuteShort')}</b></a></div>
     </div>
-    <div className="quick-actions"><button type="button" className="button secondary" onClick={onNewTask}><Plus size={18}/>{t('quick.task')}</button><button type="button" className="button secondary" onClick={onNewNote}><NotebookPen size={18}/>{t('quick.note')}</button><button type="button" className="button secondary" onClick={onStartFocus}><Timer size={18}/>{t('quick.focus')}</button></div>
+    <div className="quick-actions"><button type="button" className="button secondary" onClick={onNewTask}><Plus size={18}/>{t('quick.task')}</button><button type="button" className="button secondary" onClick={onNewNote}><NotebookPen size={18}/>{t('quick.note')}</button><button type="button" className="button secondary" onClick={onStartFocus}><Timer size={18}/>{t('quick.focus')}</button><button type="button" className="button secondary" onClick={onEvening}><MoonStar size={18}/>{t('evening.title')}</button></div>
     <section className="content-stack">
       <SectionTitle title={t('dash.week')} action={<a className="text-button" href="#focus">{t('dash.focusSession')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
       <div className="panel week-panel">
@@ -69,7 +83,14 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
         {week.bestDay ? <p className="muted">{t('dash.best', {day: fullDay(week.bestDay.date, locale), minutes: numeral(week.bestDay.focusMinutes, locale)})}</p> : <p className="muted">{t('dash.noWeek')}</p>}
       </div>
     </section>
-    <WeeklyReview date={date} data={data} save={saveNote}/>
+    <WeeklyReview date={date} data={data} save={saveNote} onPlanSaved={() => setPlanTick((value) => value + 1)}/>
+    {weekGoals.length > 0 && <section className="content-stack">
+      <SectionTitle title={t('plan.thisWeek')} action={<a className="text-button" href="#home">{t('weekly.title')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
+      <div className="panel plan-card">
+        <span className="mini-icon"><Target size={19}/></span>
+        <ol>{weekGoals.map((goal) => <li key={goal} dir="auto">{goal}</li>)}</ol>
+      </div>
+    </section>}
     <section className="content-stack">
       <SectionTitle title={t('dash.nextToday')} action={<a className="text-button" href="#tasks">{t('dash.allTasks')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
       {today.length ? <ul className="items">{today.slice(0, 4).map((task) => <TaskRow key={task.id} task={task} onToggle={() => toggle(task)}/>)}</ul> : <div className="panel quiet-row"><ClipboardList size={23}/><p>{t('dash.noTodayTasks')}</p><a href="#tasks" className="text-button">{t('dash.manageTasks')}</a></div>}

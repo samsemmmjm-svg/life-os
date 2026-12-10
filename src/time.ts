@@ -2,6 +2,12 @@ import type {Locale} from './i18n/index.ts';
 
 export const dayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 export const dateOnly = (value: string) => new Date(`${value}T12:00:00`);
+/** Milliseconds left until local midnight — the dashboard's "left today" counter. */
+export function remainingToday(now = new Date()) {
+  const end = new Date(now);
+  end.setHours(24, 0, 0, 0);
+  return Math.max(0, end.getTime() - now.getTime());
+}
 export function shiftDay(value: string, offset: number) {
   const date = dateOnly(value);
   date.setDate(date.getDate() + offset);

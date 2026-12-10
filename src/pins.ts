@@ -1,4 +1,5 @@
 export const pinKey = 'masar.notes.pinned.v1';
+export const taskPinKey = 'masar.tasks.pinned.v1';
 export const pinLimit = 500;
 
 type PinStorage = {getItem(key: string): string | null; setItem(key: string, value: string): void};
@@ -55,19 +56,19 @@ export function sortPinned<T extends {id: number}>(items: T[], pins: number[], c
   });
 }
 
-export function readPins(storage: PinStorage | null = store()): number[] {
+export function readPins(storage: PinStorage | null = store(), key: string = pinKey): number[] {
   if (!storage) return [];
   try {
-    return parsePins(storage.getItem(pinKey));
+    return parsePins(storage.getItem(key));
   } catch {
     return [];
   }
 }
 
-export function writePins(pins: number[], storage: PinStorage | null = store()): number[] {
+export function writePins(pins: number[], storage: PinStorage | null = store(), key: string = pinKey): number[] {
   if (storage) {
     try {
-      storage.setItem(pinKey, JSON.stringify(pins));
+      storage.setItem(key, JSON.stringify(pins));
     } catch {
       // Private mode or a full quota: pins stay in memory for this open.
     }
