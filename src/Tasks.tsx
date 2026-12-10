@@ -1,6 +1,6 @@
 import {memo, useEffect, useMemo, useRef, useState} from 'react';
-import {Bookmark, CalendarDays, ClipboardList, NotebookPen, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
-import {priorities, statuses, type Priority, type Status, type Task, type TaskInput} from './api';
+import {Bookmark, CalendarDays, ClipboardList, NotebookPen, Pencil, Plus, Repeat, Search, Trash2, X} from 'lucide-react';
+import {priorities, recurrenceLabels, recurrences, statuses, type Priority, type Recurrence, type Status, type Task, type TaskInput} from './api';
 import {savedText, taskToggleText} from './feedback';
 import {useT} from './i18n/provider';
 import {filterTasks, hasActiveFilters, quickFilterKeys, quickFilters, type QuickFilter} from './taskFilter';
@@ -44,6 +44,7 @@ export function TaskRow({task, onEdit, onDelete, onToggle, pinned, onPin, noteCo
         {task.details && <p className="item-description" dir="auto">{task.details}</p>}
         <div className="meta-row"><span className={`priority ${task.priority}`}><span className="priority-dot"/>{priority}</span>
           {task.dueDate && <span className="item-date"><CalendarDays size={14}/>{shortDay(task.dueDate, locale)}</span>}
+          {task.recurrence !== 'none' && <span className="item-date" title={t('tasks.repeatBadge', {label: recurrenceLabels(locale)[task.recurrence]})}><Repeat size={14}/>{recurrenceLabels(locale)[task.recurrence]}</span>}
           {noteCount ? <span className="item-date" title={t('tasks.notesCount', {count: numeral(noteCount, locale)})}><NotebookPen size={14}/>{numeral(noteCount, locale)}</span> : null}</div>
       </div>
       {(onEdit || onDelete || onPin) && !pending && <div className="row-actions">
@@ -63,13 +64,15 @@ export function TaskEditor({task, initialStatus, initialTitle, onClose, save}: {
   const formRef = useRef<HTMLFormElement>(null);
   const statusName = statuses(locale);
   const priorityName = priorities(locale);
+  const repeatName = recurrenceLabels(locale);
   const seed = draft.restored;
   const statusSeed = board.includes(seed.status as Status) ? (seed.status as Status) : undefined;
   const prioritySeed = (['low', 'medium', 'high'] as const).find((value) => value === seed.priority);
+  const repeatSeed = recurrences.find((value) => value === seed.recurrence);
   return <Modal title={task ? t('tasks.editTitle') : t('tasks.new')} onClose={() => {if (!submit.busy) onClose();}}>
     <form key={draft.version} ref={formRef} className="form-stack" onInput={(event) => {if (!task) draft.capture(event.currentTarget);}} onSubmit={(event) => {
       const fields = form(event);
-      void submit.run(() => save({title: String(fields.get('title')).trim(), details: String(fields.get('details')).trim(), status: fields.get('status') as Status, priority: fields.get('priority') as Priority, dueDate: String(fields.get('dueDate')) || null}, task?.id), savedText('task', task ? 'updated' : 'created', locale));
+      void submit.run(() => save({title: String(fields.get('title')).trim(), details: String(fields.get('details')).trim(), status: fields.get('status') as Status, priority: fields.get('priority') as Priority, dueDate: String(fields.get('dueDate')) || null, recurrence: fields.get('recurrence') as Recurrence}, task?.id), savedText('task', task ? 'updated' : 'created', locale));
     }}>
       {draft.hasRestored && <p className="draft-hint muted">{t('draft.restored')} <button type="button" className="text-button" onClick={() => draft.clear()}>{t('draft.discard')}</button></p>}
       <Label id="task-title" text={t('tasks.titleField')}><input id="task-title" name="title" placeholder={t('tasks.titlePlaceholder')} dir="auto" required maxLength={120} defaultValue={task?.title ?? initialTitle ?? seed.title} autoFocus/></Label>
@@ -79,6 +82,7 @@ export function TaskEditor({task, initialStatus, initialTitle, onClose, save}: {
         <Label id="task-priority" text={t('tasks.priority')}><select id="task-priority" name="priority" defaultValue={task?.priority ?? prioritySeed ?? 'medium'}>{(['low', 'medium', 'high'] as const).map((priority) => <option key={priority} value={priority}>{priorityName[priority]}</option>)}</select></Label>
       </div>
       <Label id="task-due" text={t('tasks.due')}><input id="task-due" name="dueDate" type="date" defaultValue={task?.dueDate ?? seed.dueDate ?? ''}/></Label>
+      <Label id="task-repeat" text={t('tasks.repeat')} hint={t('tasks.repeatHint')}><select id="task-repeat" name="recurrence" defaultValue={task?.recurrence ?? repeatSeed ?? 'none'}>{recurrences.map((value) => <option key={value} value={value}>{repeatName[value]}</option>)}</select></Label>
       <FormError error={submit.error}/>
       <div className="form-actions"><SubmitButton busy={submit.busy}>{t('tasks.save')}</SubmitButton><button type="button" onClick={onClose} className="button secondary" disabled={submit.busy}>{t('common.cancel')}</button></div>
     </form>

@@ -2,6 +2,7 @@ import {createHmac, randomBytes, scryptSync, timingSafeEqual} from 'node:crypto'
 import {Router} from 'express';
 import {t, translate} from './i18n.mjs';
 import {BACKUP_RETENTION, InvalidBackupError} from './store.mjs';
+import {recurrences} from './recurrence.mjs';
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -102,7 +103,8 @@ function taskInput(input, prior) {
   const dueDate = due === null ? null : day(due, 'field.dueDate');
   const completionDay = Object.hasOwn(input, 'date') ? day(input.date, 'field.completionDate') : localDay();
   const completedDate = status === 'done' ? prior?.completedDate ?? completionDay : null;
-  return {title, details, status, priority, dueDate, completedDate};
+  const recurrence = choice(pick(input, 'recurrence', prior?.recurrence ?? 'none'), [...recurrences], 'field.taskRecurrence');
+  return {title, details, status, priority, dueDate, completedDate, recurrence};
 }
 
 function noteInput(input, prior) {

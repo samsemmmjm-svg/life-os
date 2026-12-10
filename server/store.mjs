@@ -79,14 +79,17 @@ const indexes = `
   CREATE INDEX IF NOT EXISTS sessions_task ON sessions(task_id);
   CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status);
   CREATE INDEX IF NOT EXISTS tasks_completed ON tasks(completed_date);
+  CREATE INDEX IF NOT EXISTS tasks_series ON tasks(series_id, due_date);
   CREATE INDEX IF NOT EXISTS habit_completions_day ON habit_completions(day);
   CREATE INDEX IF NOT EXISTS notes_updated ON notes(updated_at DESC, id DESC);
 `;
-const indexNames = ['sessions_ended', 'sessions_date', 'sessions_task', 'tasks_status', 'tasks_completed', 'habit_completions_day', 'notes_updated'];
+const indexNames = ['sessions_ended', 'sessions_date', 'sessions_task', 'tasks_status', 'tasks_completed', 'tasks_series', 'habit_completions_day', 'notes_updated'];
 
 const dailyBackup = /^life-\d{4}-\d{2}-\d{2}\.sqlite$/u;
 const safetyBackup = /^pre-restore-[0-9A-Za-z-]+\.sqlite$/u;
 export const BACKUP_RETENTION = Object.freeze({daily: 7, safety: 2});
+
+import {nextDue} from './recurrence.mjs';
 
 export class InvalidBackupError extends Error {}
 
@@ -94,7 +97,7 @@ const localDayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.
 const stampKey = (date = new Date()) => date.toISOString().replace(/[:.]/gu, '-');
 
 const timestamps = 'created_at AS createdAt, updated_at AS updatedAt';
-const taskFields = `id, title, details, status, priority, due_date AS dueDate, completed_date AS completedDate, ${timestamps}`;
+const taskFields = `id, title, details, status, priority, due_date AS dueDate, completed_date AS completedDate, recurrence, series_id AS seriesId, ${timestamps}`;
 const noteFields = `id, title, body, tags, ${timestamps}`;
 const habitFields = `id, name, description, ${timestamps}`;
 const sessionFields = 'id, kind, minutes, date, ended_at AS endedAt, label, task_id AS taskId';
@@ -138,8 +141,8 @@ function summarizeHabit(habit, asOf, completed = new Set()) {
 }
 
 const parseNote = (row) => row && {...row, tags: JSON.parse(row.tags)};
-const taskValues = ({title, details, status, priority, dueDate, completedDate}) => (
-  [title, details, status, priority, dueDate, completedDate]
+const taskValues = ({title, details, status, priority, dueDate, completedDate, recurrence = 'none'}) => (
+  [title, details, status, priority, dueDate, completedDate, recurrence]
 );
 
 export async function openStore(filePath) {
@@ -205,17 +208,35 @@ export async function openStore(filePath) {
     return indexNames.some((name) => !present.has(name));
   }
 
+  // Version 4 lets a task repeat: old rows keep 'none', so nothing that reads a
+  // task has to change, and the series id groups the occurrences of one routine.
+  // Each column is added only when it is missing, because a restored backup can
+  // carry a newer shape than its own version number claims.
+  function upgradeToV4() {
+    const columns = new Set(query('PRAGMA table_info(tasks)').map(({name}) => name));
+    mutate(() => {
+      if (!columns.has('recurrence')) db.run("ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none' CHECK (recurrence IN ('none', 'daily', 'weekly', 'monthly'))");
+      if (!columns.has('series_id')) db.run('ALTER TABLE tasks ADD COLUMN series_id INTEGER');
+      db.run('PRAGMA user_version = 4');
+    }, true);
+  }
+
   function prepareSchema() {
     const {user_version: version} = first('PRAGMA user_version');
     if (version === 0) {
       mutate(() => db.run(schema), true);
       mutate(() => db.run(schemaV2ToV3), true);
+      upgradeToV4();
     } else if (version === 1) {
       mutate(() => db.run(schemaV1ToV2), true);
       mutate(() => db.run(schemaV2ToV3), true);
+      upgradeToV4();
     } else if (version === 2) {
       mutate(() => db.run(schemaV2ToV3), true);
-    } else if (version !== 3) throw new Error(t('error.schemaVersion'));
+      upgradeToV4();
+    } else if (version === 3) {
+      upgradeToV4();
+    } else if (version !== 4) throw new Error(t('error.schemaVersion'));
     if (missingIndexes()) mutate(() => db.run(indexes), true);
   }
 
@@ -261,7 +282,7 @@ export async function openStore(filePath) {
       const integrity = copy.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
       if (integrity !== 'ok') throw new InvalidBackupError(t('error.backupCorrupt'));
       const version = copy.exec('PRAGMA user_version')[0]?.values?.[0]?.[0];
-      if (version !== 1 && version !== 2 && version !== 3) throw new InvalidBackupError(t('error.backupVersionUnsupported'));
+      if (![1, 2, 3, 4].includes(version)) throw new InvalidBackupError(t('error.backupVersionUnsupported'));
       const tables = new Set((copy.exec("SELECT name FROM sqlite_master WHERE type = 'table'")[0]?.values ?? []).map(([name]) => name));
       for (const table of ['tasks', 'notes', 'habits', 'habit_completions', 'sessions', 'timer_settings']) {
         if (!tables.has(table)) throw new InvalidBackupError(t('error.backupSchema'));
@@ -313,6 +334,24 @@ export async function openStore(filePath) {
     return summarizeHabit(habit, asOf, new Set(rows.map(({day}) => day)));
   }
 
+  // A repeating task is never closed for good: finishing it opens the next
+  // occurrence. The series id plus the due date make this idempotent, so
+  // re-ticking a reopened task, or retrying an interrupted request, cannot
+  // leave two copies of the same occurrence behind.
+  function spawnNext(prior, saved) {
+    if (saved.recurrence === 'none') return null;
+    if (saved.status !== 'done' || prior?.status === 'done') return null;
+    const due = nextDue(saved.dueDate ?? saved.completedDate, saved.recurrence);
+    if (!due) return null;
+    const series = saved.seriesId ?? saved.id;
+    if (saved.seriesId === null) db.run('UPDATE tasks SET series_id = ? WHERE id = ?', [series, saved.id]);
+    if (first('SELECT id FROM tasks WHERE series_id = ? AND due_date = ?', [series, due])) return null;
+    const stamp = now();
+    return first(`INSERT INTO tasks (title, details, status, priority, due_date, completed_date, recurrence, series_id, created_at, updated_at)
+      VALUES (?, ?, 'today', ?, ?, NULL, ?, ?, ?, ?) RETURNING ${taskFields}`,
+    [saved.title, saved.details, saved.priority, due, saved.recurrence, series, stamp, stamp]);
+  }
+
   return {
     getSetting: (key) => first('SELECT value FROM settings WHERE key = ?', [key])?.value ?? null,
     setSetting: (key, value) => mutate(() => db.run(`INSERT INTO settings (key, value) VALUES (?, ?)
@@ -321,12 +360,25 @@ export async function openStore(filePath) {
     getTask: (id) => first(`SELECT ${taskFields} FROM tasks WHERE id = ?`, [id]),
     createTask(task) {
       const stamp = now();
-      return mutate(() => first(`INSERT INTO tasks (title, details, status, priority, due_date, completed_date, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${taskFields}`, [...taskValues(task), stamp, stamp]));
+      return mutate(() => {
+        const created = first(`INSERT INTO tasks (title, details, status, priority, due_date, completed_date, recurrence, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${taskFields}`, [...taskValues(task), stamp, stamp]);
+        // The first occurrence is its own series, so the whole routine shares one id.
+        if (created?.recurrence !== 'none') {
+          db.run('UPDATE tasks SET series_id = ? WHERE id = ?', [created.id, created.id]);
+          return first(`SELECT ${taskFields} FROM tasks WHERE id = ?`, [created.id]);
+        }
+        return created;
+      });
     },
     updateTask(id, task) {
-      return mutate(() => first(`UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due_date = ?, completed_date = ?, updated_at = ?
-        WHERE id = ? RETURNING ${taskFields}`, [...taskValues(task), now(), id]));
+      return mutate(() => {
+        const prior = first(`SELECT ${taskFields} FROM tasks WHERE id = ?`, [id]);
+        const saved = first(`UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due_date = ?, completed_date = ?, recurrence = ?, updated_at = ?
+          WHERE id = ? RETURNING ${taskFields}`, [...taskValues(task), now(), id]);
+        if (saved) spawnNext(prior, saved);
+        return saved;
+      });
     },
     deleteTask: (id) => mutate(() => first('DELETE FROM tasks WHERE id = ? RETURNING id', [id])),
 
