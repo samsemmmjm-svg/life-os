@@ -3,26 +3,33 @@ import {createHash} from 'node:crypto';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import test from 'node:test';
 
-const skillFile = new URL('../.agents/skills/find-skills/SKILL.md', import.meta.url);
-// نسخة مختبَرة ومقروءة مرة واحدة. أي تغيير هنا يعني تحديثًا مقصودًا للمهارة،
-// ويجب أن يمرّ بمراجعة لا أن ينزلق مع `npx skills update`.
-const PINNED = 'c00eeea0e13e74fe4a9d84ba0a8542205a1b736d65f13134fe1a6647eb14976f';
+// بصمة SKILL.md لكل مهارة بعد قراءتها كاملة. ملفات القواعد حولها للمُصدِّر،
+// لكن رأس المهارة هو ما يوجّه القارئ: أي تغيير فيه يستوجب مراجعة لا انزلاقًا مع `npx skills update`.
+const PINNED = {
+  'find-skills': 'c00eeea0e13e74fe4a9d84ba0a8542205a1b736d65f13134fe1a6647eb14976f',
+  'vercel-react-best-practices': '71ed7794962fa6e803ee83030517b5b93a9f70fbfeb431ec4535c5480a8d8355',
+};
 
-test('the vendored find-skills file is exactly the version we reviewed', () => {
-  const digest = createHash('sha256').update(readFileSync(skillFile)).digest('hex');
-  assert.equal(digest, PINNED, 'the skill changed: review it, then update PINNED deliberately');
+test('every vendored skill header is exactly the version we reviewed', () => {
+  for (const [name, digest] of Object.entries(PINNED)) {
+    const file = new URL(`../.agents/skills/${name}/SKILL.md`, import.meta.url);
+    assert.ok(existsSync(file), `${name}/SKILL.md is gone`);
+    assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), digest, `${name}: review the change, then update PINNED deliberately`);
+  }
 });
 
-test('the lock still pins the reviewed source', () => {
+test('the lock still pins the reviewed sources', () => {
   const lock = JSON.parse(readFileSync(new URL('../skills-lock.json', import.meta.url), 'utf8'));
 
   assert.equal(lock.skills['find-skills'].source, 'vercel-labs/skills');
   assert.equal(lock.skills['find-skills'].commit, '2e23a462e251c5a93cb136196e6b01be07e3e748');
+  assert.equal(lock.skills['vercel-react-best-practices'].source, 'vercel-labs/agent-skills');
+  assert.equal(lock.skills['vercel-react-best-practices'].commit, '5a37a6329fbad3666c3207392a6a7c0110e92efb');
 });
 
-test('no second copy of the skill is left to drift', () => {
-  for (const path of ['../agent/skills/find-skills/SKILL.md', '../.claude/skills/find-skills']) {
-    assert.equal(existsSync(new URL(path, import.meta.url)), false, `${path}: the installer's extra copy must stay out of the tree`);
+test('the installer leaves no second copy behind', () => {
+  for (const path of ['../agent', '../.claude']) {
+    assert.equal(existsSync(new URL(path, import.meta.url)), false, `${path}/ is an installer duplicate: keep one canonical tree in .agents/skills`);
   }
 });
 

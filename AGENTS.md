@@ -29,7 +29,12 @@ npx skills sync -a claude     # أو -a '*' لكل الوكلاء، و--copy ل�
 
 > إذا لمست المهمة مجالًا لمهارة مثبتة، اقرأ `.agents/skills/<name>/SKILL.md` قبل أن تبدأ، واتبع خطواته.
 
-المهارة المثبّتة الآن: **`find-skills`** — تُستدعى عندما يسأل المستخدم «هل توجد مهارة لهذا؟»، أو يريد توسيع قدرات الوكيل، أو يسأل «كيف أفعل X» حيث X مهمة شائعة لها مهارة جاهزة.
+المهارتان المثبّتتان الآن:
+
+| المهارة | تُستدعى عندما | الملف |
+|---------|---------------|-------|
+| **`find-skills`** | يسأل المستخدم «هل توجد مهارة لهذا؟»، أو يريد توسيع قدرات الوكيل، أو «كيف أفعل X» لمهمة شائعة | `.agents/skills/find-skills/SKILL.md` |
+| **`vercel-react-best-practices`** | كتابة أو مراجعة أو إعادة هيكلة كود React، أو تحسين حزمة/إعادة رسم/أداء | `.agents/skills/vercel-react-best-practices/SKILL.md` |
 
 ### find-skills داخل هذه البيئة
 
@@ -45,6 +50,24 @@ npx skills update                                        # تحديث المثب
 التثبيت نفسه له قاعدته في القسم التالي، ولا يُنفَّذ إلا بعد موافقة صريحة.
 
 - قبل التوصية بمهارة: اقرأ `SKILL.md` كاملًا، وتحقّق من المصدر (vercel-labs، anthropics، microsoft أو ما يعادلها)، ولا تثبّت شيئًا يطلب شبكة غير متاحة هنا.
+
+### vercel-react-best-practices داخل هذا المشروع
+
+٧٠ قاعدة من فريق Vercel، مرتّبة بالأثر، وكل قاعدة في ملف داخل `rules/`. اقرأ `SKILL.md` أولًا لتحدّد الفئة، ثم ملف القاعدة المحدد قبل أن تعيد كتابة كود — لا تقرأ السبعين.
+
+**هذا التطبيق Vite SPA بـReact 19، لا Next.js.** فالفئات تتفاوت:
+
+| الفئة | هنا |
+|-------|-----|
+| `bundle-` | تنطبق جزئيًا: استيراد مباشر، `import()` للصفحات الثقيلة. `next/dynamic` و`next/font` لا وجود لهما |
+| `rerender-` | تنطبق كاملة — أهم فئة بعد `bundle` |
+| `rendering-` | تنطبق، وفيها ما يخصّنا مباشرة: تحريك غلاف بدل عنصر SVG (حلقة المؤقّت) |
+| `client-` | تنطبق: `localStorage` لنا (drafts، outbox) ومستمعات أحداث عامة |
+| `async-` | تنطبق على الواجهة (تسلسل الوعود)، لا على مسارات Next |
+| `js-` و`advanced-` | تنطبق |
+| `server-` | **لا تنطبق**: لا RSC ولا SSR؛ الخادم Express منفصل في `server/` |
+
+قاعدة الأسبقية قائمة: إن نصّحت قاعدةٍ ما بشيء يخالف `AGENTS.md` أو طلب المستخدم (مثل حدّ الحركة ٢٦٠ms) فالقاعدة تُرفض ويُبلَّغ عنها. وللتنبيه: `AGENTS.md` داخل مجلد المهارة **ليس هذا الملف** — هو نسخة مجمّعة ١٠٨ كيلوبايت من نفس القواعد؛ لا تفتحه، اقرأ `SKILL.md` ثم ملف القاعدة المطلوب وحده.
 
 ### الموافقة قبل أي تثبيت
 
@@ -73,13 +96,13 @@ npx skills update                                        # تحديث المثب
 | المجال | مهارة مثبتة الآن | ما نعتمد عليه اليوم |
 |--------|------------------|---------------------|
 | UI/UX Design | لا | `src/styles.css` (متغيّرات وأصناف مشتركة) + `src/ui.tsx` (الأساسيات) + هوية داكنة/فاتحة |
-| React وTypeScript | لا | React 19، `tsc --noEmit`، مكوّنات صغيرة بلا مكتبات حالة |
+| React وTypeScript | `vercel-react-best-practices` (فئات `rerender`/`rendering`) | React 19، `tsc --noEmit`، مكوّنات صغيرة بلا مكتبات حالة |
 | Frontend Development | لا | Vite + PWA يدوي (`scripts/make-sw.mjs`)، بلا اعتماديات جديدة |
 | Animations وTransitions | لا | `src/motion.ts` + CSS في `src/styles.css`، وقاعدة «لا شيء فوق ٢٦٠ms» |
-| Performance | لا | حزمة ~425 kB، تقسيم صفحات بـ`lazy`، وبوابات `npm run build` |
+| Performance | `vercel-react-best-practices` (فئات `bundle`/`async`) | حزمة ~425 kB، تقسيم صفحات بـ`lazy`، وبوابات `npm run build` |
 | Accessibility | لا | `dir=rtl`، `aria-*`، `visually-hidden`، و`prefers-reduced-motion` |
 | Testing وDebugging | لا | `node --test` (١١٧ اختبارًا) + `npm run check` + صورة Docker في CI |
-| Code Quality | لا | `tsc` صارم + مراجعة الـPR + CHANGELOG لكل إصدار |
+| Code Quality | `vercel-react-best-practices` (مراجعة القواعد عند كل تعديل React) | `tsc` صارم + مراجعة الـPR + CHANGELOG لكل إصدار |
 
 المهارات المرشّحة غير المثبّتة (تحتاج موافقتك قبل أي تثبيت) تُذكر في تقرير الجلسة، لا هنا، حتى لا يتحوّل هذا الملف إلى قائمة أمنيات.
 
