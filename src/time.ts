@@ -20,6 +20,7 @@ type Formats = {
   full: Intl.DateTimeFormat;
   short: Intl.DateTimeFormat;
   week: Intl.DateTimeFormat;
+  month: Intl.DateTimeFormat;
   clock: Intl.DateTimeFormat;
   moment: Intl.DateTimeFormat;
   number: Intl.NumberFormat;
@@ -34,6 +35,7 @@ function formats(locale: Locale): Formats {
     full: new Intl.DateTimeFormat(locale, {weekday: 'long', month: 'long', day: 'numeric'}),
     short: new Intl.DateTimeFormat(locale, {month: 'short', day: 'numeric'}),
     week: new Intl.DateTimeFormat(locale, {weekday: 'short'}),
+    month: new Intl.DateTimeFormat(locale, {month: 'short'}),
     clock: new Intl.DateTimeFormat(locale, {hour: 'numeric', minute: '2-digit'}),
     moment: new Intl.DateTimeFormat(locale, {dateStyle: 'short', timeStyle: 'short'}),
     number: new Intl.NumberFormat(locale),
@@ -45,6 +47,7 @@ function formats(locale: Locale): Formats {
 export const fullDay = (value: string, locale: Locale) => formats(locale).full.format(dateOnly(value));
 export const shortDay = (value: string, locale: Locale) => formats(locale).short.format(dateOnly(value));
 export const weekday = (value: string, locale: Locale) => formats(locale).week.format(dateOnly(value));
+export const monthShort = (month: string, locale: Locale) => formats(locale).month.format(dateOnly(`${month}-01`));
 export const formatClock = (value: string, locale: Locale) => formats(locale).clock.format(new Date(value));
 export const formatMoment = (value: string, locale: Locale) => formats(locale).moment.format(new Date(value));
 export const numeral = (value: number, locale: Locale) => formats(locale).number.format(value);

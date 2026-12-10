@@ -62,7 +62,7 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
     </div>
     <div className="quick-actions"><button type="button" className="button secondary" onClick={onNewTask}><Plus size={18}/>{t('quick.task')}</button><button type="button" className="button secondary" onClick={onNewNote}><NotebookPen size={18}/>{t('quick.note')}</button><button type="button" className="button secondary" onClick={onStartFocus}><Timer size={18}/>{t('quick.focus')}</button><button type="button" className="button secondary" onClick={onEvening}><MoonStar size={18}/>{t('evening.title')}</button></div>
     <section className="content-stack">
-      <SectionTitle title={t('dash.week')} action={<a className="text-button" href="#focus">{t('dash.focusSession')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
+      <SectionTitle title={t('dash.week')} action={<a className="text-button" href="#stats">{t('stats.open')} <ArrowLeft size={16} className="arrow-forward"/></a>}/>
       <div className="panel week-panel">
         <div className="week-summary">
           <span className="week-stat"><b>{numeral(week.focusMinutes, locale)}</b> {t('unit.minute')}</span>

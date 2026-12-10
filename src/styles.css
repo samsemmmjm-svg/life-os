@@ -275,6 +275,36 @@ input[dir='auto'], textarea[dir='auto'] { text-align: start; }
 .plan-block h3 { margin: 0; font-size: .95rem; }
 .plan-card { display: flex; align-items: flex-start; gap: .6rem; }
 .plan-card ol { display: grid; gap: .25rem; margin: 0; padding-inline-start: 1.1rem; }
+.stats-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat-tile { display: grid; gap: .2rem; padding: .7rem .75rem; }
+.stat-tile b { font-size: 1.05rem; }
+.stat-tile .muted { display: inline-flex; align-items: center; gap: .25rem; font-size: .76rem; }
+.delta { display: inline-flex; align-items: center; gap: .25rem; font-size: .74rem; font-weight: 700; color: var(--muted); }
+.delta.up { color: var(--accent); }
+.delta.down { color: var(--amber); }
+.goals-panel { display: grid; gap: .55rem; }
+.goal-actions { display: flex; justify-content: flex-end; }
+.goal-row, .weekly-goals { display: grid; gap: .3rem; }
+.goal-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--muted); }
+.goal-head b { color: var(--text); font-variant-numeric: tabular-nums; }
+.goal-note { margin: 0; font-size: .78rem; }
+.stats-page .tag b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.heat-panel { display: grid; gap: .55rem; }
+.heatmap { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-columns: minmax(0, 1fr); gap: 3px; aspect-ratio: 12 / 7; }
+.heat { display: block; min-width: 0; min-height: 0; border-radius: 2px; background: var(--track); }
+.heat-1 { background: color-mix(in srgb, var(--accent) 22%, var(--track)); }
+.heat-2 { background: color-mix(in srgb, var(--accent) 44%, var(--track)); }
+.heat-3 { background: color-mix(in srgb, var(--accent) 68%, var(--track)); }
+.heat-4 { background: var(--accent); }
+.heat-legend { display: flex; gap: 4px; align-items: center; }
+.heat-legend .heat { width: 14px; height: 14px; }
+.stats-notes { display: grid; gap: .9rem; }
+.stats-notes h3 { margin: 0 0 .4rem; font-size: .95rem; }
+.month-bars { list-style: none; margin: 0; padding: 0; display: flex; align-items: flex-end; gap: .4rem; height: 96px; }
+.month-bars li { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .18rem; }
+.month-bars li > span { width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 4px; }
+.month-bars b { font-size: .72rem; }
+.month-bars small { color: var(--muted); font-size: .66rem; font-variant-numeric: tabular-nums; }
 .day-left { margin-inline-start: auto; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 .pending-badge { display: inline-flex; align-items: center; margin-inline-start: .4rem; padding: .06rem .42rem; border: 1px dashed var(--amber); border-radius: 99px; color: var(--amber); font-size: .62rem; font-weight: 700; vertical-align: middle; }
 .task-row.is-pending, .note-card.is-pending { border-style: dashed; }
@@ -399,3 +429,23 @@ dialog[open]::backdrop { animation: backdrop-in 160ms ease-out; }
   .notice.success { background: var(--accent-soft); border-color: var(--accent-border-strong); color: var(--accent); }
   .bottom-nav { box-shadow: 0 -1px 0 var(--rule); }
 }
+
+@media (min-width: 42rem) {
+  .stats-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-notes { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---- Printable weekly report (C7) -------------------------------------- */
+@media print {
+  .app-header, .bottom-nav, .skip-link, .search-pill, .print-hide, .notice-list, .splash { display: none !important; }
+  html, body { background: #fff !important; color: #0b0f14 !important; }
+  .main-shell { padding: 0 !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+  .panel { background: #fff !important; border-color: #c9d2dc !important; box-shadow: none !important; }
+  .stat-tile b, .goal-head b, .month-bars b { color: #0b0f14 !important; }
+  .heat { border: 1px solid #dfe6ee; }
+  .page-enter { animation: none !important; }
+  .content-stack { gap: .7rem !important; }
+}
+@page { margin: 12mm; }

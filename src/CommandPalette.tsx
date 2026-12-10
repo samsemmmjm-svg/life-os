@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {ClipboardList, House, NotebookPen, Plus, Search, Sprout, Timer} from 'lucide-react';
+import {BarChart3, ClipboardList, House, NotebookPen, Plus, Search, Sprout, Timer} from 'lucide-react';
 import type {Data} from './api';
 import {useT} from './i18n/provider';
 import {excerpt, searchAll, type SearchHit} from './search';
@@ -44,6 +44,7 @@ export function CommandPalette({data, onClose, onNewTask, onNewNote, onSearch, o
         {id: 'nav-notes', label: t('nav.notes'), kind: t('palette.commands'), run: () => {onNavigate('#notes'); onClose();}},
         {id: 'nav-habits', label: t('nav.habits'), kind: t('palette.commands'), run: () => {onNavigate('#habits'); onClose();}},
         {id: 'nav-focus', label: t('nav.focus'), kind: t('palette.commands'), run: () => {onNavigate('#focus'); onClose();}},
+        {id: 'nav-stats', label: t('stats.open'), kind: t('palette.commands'), run: () => {onNavigate('#stats'); onClose();}},
       ];
     const results: Item[] = hits.map((hit) => ({
       id: `${hit.kind}-${hit.id}`,
@@ -95,7 +96,7 @@ export function CommandPalette({data, onClose, onNewTask, onNewNote, onSearch, o
       {items.length ? <ul className="palette-list" id="palette-list" ref={list} role="listbox" aria-label={trimmed ? t('palette.results') : t('palette.commands')}>
         {items.map((item, index) => <li key={item.id} id={`palette-${item.id}`} role="option" aria-selected={index === active} data-active={index === active}>
           <button type="button" className="palette-item" onMouseMove={() => setActive(index)} onClick={item.run}>
-            <span className="palette-icon">{item.detail !== undefined ? <Search size={16}/> : item.id === 'new-task' ? <Plus size={16}/> : item.id === 'new-note' ? <NotebookPen size={16}/> : item.id === 'focus' ? <Timer size={16}/> : item.id === 'nav-home' ? <House size={16}/> : item.id === 'nav-tasks' ? <ClipboardList size={16}/> : item.id.startsWith('nav') ? <Sprout size={16}/> : <Search size={16}/>}</span>
+            <span className="palette-icon">{item.detail !== undefined ? <Search size={16}/> : item.id === 'new-task' ? <Plus size={16}/> : item.id === 'new-note' ? <NotebookPen size={16}/> : item.id === 'focus' ? <Timer size={16}/> : item.id === 'nav-home' ? <House size={16}/> : item.id === 'nav-tasks' ? <ClipboardList size={16}/> : item.id === 'nav-stats' ? <BarChart3 size={16}/> : item.id.startsWith('nav') ? <Sprout size={16}/> : <Search size={16}/>}</span>
             <span className="palette-text"><b dir="auto">{item.label}</b>{item.detail && <small dir="auto">{item.detail}</small>}</span>
             <span className="palette-kind">{item.kind}</span>
           </button>

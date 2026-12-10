@@ -5,6 +5,7 @@ import {numeral, shortDay} from './time';
 import {useBeforeUnload, FormError, Label, SectionTitle, SubmitButton, useSubmit} from './ui';
 import {clearDraft, readDraft, writeDraft} from './drafts';
 import {reviewNote, weeklySummary} from './weeklyReview';
+import {progress, readGoals, totalsBetween} from './insights';
 import {cleanGoals, planForWeek, planGoalLimit, planGoals, planSection, readPlan, weekStart, writePlan} from './plan';
 import {shiftDay} from './time';
 import {useNotices} from './notices';
@@ -58,6 +59,10 @@ export function WeeklyReview({date, data, save, onPlanSaved}: {date: string; dat
     sessions: numeral(summary.focusSessions, locale),
   });
   const line = [summaryLine, planText].filter(Boolean).join('\n\n');
+  const goalTargets = readGoals();
+  const totals = totalsBetween(data.sessions, data.tasks, summary.start, summary.end);
+  const minuteGoal = progress(totals.minutes, goalTargets.minutes);
+  const taskGoal = progress(totals.tasksDone, goalTargets.tasks);
   const stats = [
     {key: 'done', value: summary.tasksDone, label: t('weekly.tasksDone')},
     {key: 'open', value: summary.tasksOpen, label: t('weekly.tasksOpen')},
@@ -72,6 +77,12 @@ export function WeeklyReview({date, data, save, onPlanSaved}: {date: string; dat
         {stats.map(({key, value, label}) => <li key={key}><b>{numeral(value, locale)}</b><span>{label}</span></li>)}
       </ul>
       <p className="weekly-sessions muted">{t('weekly.sessions', {count: numeral(summary.focusSessions, locale)})}</p>
+      <div className="weekly-goals">
+        <div className="goal-head"><a className="text-button" href="#stats">{t('stats.goals')}</a><b>{numeral(minuteGoal.pct, locale)}%</b></div>
+        <div className="progress-track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={minuteGoal.pct} aria-valuetext={t('stats.goalMinutesProgress', {done: numeral(minuteGoal.value, locale), goal: numeral(minuteGoal.goal, locale)})}><div style={{width: `${minuteGoal.pct}%`}}/></div>
+        <div className="goal-head"><span>{t('stats.goalTasksProgress', {done: numeral(taskGoal.value, locale), goal: numeral(taskGoal.goal, locale)})}</span><b>{numeral(taskGoal.pct, locale)}%</b></div>
+        <div className="progress-track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={taskGoal.pct} aria-valuetext={t('stats.goalTasksProgress', {done: numeral(taskGoal.value, locale), goal: numeral(taskGoal.goal, locale)})}><div style={{width: `${taskGoal.pct}%`}}/></div>
+      </div>
       <div className="plan-block">
         <h3>{t('plan.title')}</h3>
         <p className="muted weekly-text">{t('plan.hint')}</p>
