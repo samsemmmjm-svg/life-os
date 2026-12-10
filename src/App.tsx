@@ -217,6 +217,12 @@ export default function App() {
   const mutate = useCallback((f: (before: Data) => Data) => setData((before) => before ? f(before) : before), []);
   const addSession = useCallback((session: Session) => mutate((before) => ({...before, sessions: putRow(before.sessions, session)})), [mutate]);
   const timer = usePomodoro(addSession);
+  // Stable callbacks read the values that change (rows, date, clock, language)
+  // through this ref instead of closing over them: their identity survives the
+  // once-a-second tick, so memoized pages skip renders they do not need, while
+  // the data they read is always the current one.
+  const latest = useRef({data, date, timer, t, locale});
+  latest.current = {data, date, timer, t, locale};
 
   const handleApiError = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
@@ -235,7 +241,7 @@ export default function App() {
    * when the undo window ends, so every field (completion date, streaks) stays
    * exactly as it was.
    */
-  const deferDelete = (entity: UndoEntity, id: number | string, path: string, apply: (before: Data) => Data, queue?: OutboxKind) => {
+  const deferDelete = useCallback((entity: UndoEntity, id: number | string, path: string, apply: (before: Data) => Data, queue?: OutboxKind) => {
     const key = pendingKey(entity, id);
     setHidden((rows) => hideKey(rows, key));
     const finish = async () => {
@@ -249,31 +255,32 @@ export default function App() {
         if (queue && isOfflineError(error)) {
           const op: OutboxOp = {id: `delete-${queue}-${String(id)}-${Date.now()}`, kind: queue, op: 'delete', targetId: Number(id), at: Date.now()};
           setOutbox((rows) => writeOutbox(enqueue(rows, op)));
-          notify('success', t('undo.queued'));
+          notify('success', latest.current.t('undo.queued'));
           return;
         }
         if (handleApiError(error)) return;
         setHidden((rows) => showKey(rows, key));
-        notify('error', errorText(error, 'error.save', locale));
+        notify('error', errorText(error, 'error.save', latest.current.locale));
       }
     };
     const timer = window.setTimeout(() => {void finish();}, undoWindow);
     undoRef.current.set(key, timer);
     const label = entity === 'tasks' ? 'task' : entity === 'notes' ? 'note' : entity === 'habits' ? 'habit' : 'session';
-    notify('success', savedText(label as Entity, 'deleted', locale), {
-      label: t('common.undo'),
+    notify('success', savedText(label as Entity, 'deleted', latest.current.locale), {
+      label: latest.current.t('common.undo'),
       duration: undoWindow,
       run: () => {
         const pending = undoRef.current.get(key);
         if (pending !== undefined) window.clearTimeout(pending);
         undoRef.current.delete(key);
         setHidden((rows) => showKey(rows, key));
-        notify('success', t('undo.restored'));
+        notify('success', latest.current.t('undo.restored'));
       },
     });
-  };
+  }, [handleApiError, mutate, notify]);
 
-  const queueCreate = (kind: OutboxKind, input: TaskInput | NoteInput): Task | Note => {
+  const queueCreate = useCallback((kind: OutboxKind, input: TaskInput | NoteInput): Task | Note => {
+    const {date} = latest.current;
     const at = Date.now();
     const stamp = new Date(at).toISOString();
     setOutbox((rows) => writeOutbox(enqueue(rows, {id: `create-${kind}-${at}`, kind, op: 'create', body: {...input}, targetId: -at, at})));
@@ -281,25 +288,25 @@ export default function App() {
       const taskInput = input as TaskInput;
       const row: Task = {...taskInput, id: -at, createdAt: stamp, updatedAt: stamp, completedDate: taskInput.status === 'done' ? date : null};
       mutate((before) => ({...before, tasks: [row, ...before.tasks]}));
-      notify('success', t('offline.queued'));
+      notify('success', latest.current.t('offline.queued'));
       return row;
     }
     const row: Note = {...(input as NoteInput), id: -at, createdAt: stamp, updatedAt: stamp};
     mutate((before) => ({...before, notes: [row, ...before.notes]}));
-    notify('success', t('offline.queued'));
+    notify('success', latest.current.t('offline.queued'));
     return row;
-  };
+  }, [mutate, notify]);
 
   /** G1: an edit is applied locally at once and replayed when the server answers. */
-  const queueEdit = (kind: OutboxKind, targetId: number, body: Record<string, unknown>, day?: string) => {
+  const queueEdit = useCallback((kind: OutboxKind, targetId: number, body: Record<string, unknown>, day?: string) => {
     const op: OutboxOp = {id: updateId(kind, targetId, day), kind, op: 'update', targetId, body, day, at: Date.now()};
     const next = enqueueUpdate(outbox, op);
     setOutbox(writeOutbox(next));
     // A queued create absorbs the edit; an unknown temporary row has nowhere to go.
     const kept = next.some((item) => (item.op === 'update' && item.kind === kind && item.targetId === targetId && item.day === day)
       || (item.op === 'create' && item.targetId === targetId));
-    if (kept) notify('success', t('offline.queuedEdit'));
-  };
+    if (kept) notify('success', latest.current.t('offline.queuedEdit'));
+  }, [notify, outbox]);
 
   /** Replays queued creates, edits and deletes once the server answers again. */
   const flushOutbox = useCallback(async () => {
@@ -517,7 +524,7 @@ export default function App() {
     setLocked(true);
   };
 
-  const exportBackup = async () => {
+  const exportBackup = useCallback(async () => {
     if (exportRef.current) return;
     exportRef.current = true;
     setExporting(true);
@@ -534,15 +541,17 @@ export default function App() {
       link.remove();
       URL.revokeObjectURL(url);
       setLastExport(writeLastExport());
-      notify('success', t('backup.exported', {file: fileName}));
+      notify('success', latest.current.t('backup.exported', {file: fileName}));
     } catch (error) {
       if (handleApiError(error)) return;
-      notify('error', errorText(error, 'backup.exportFailed', locale));
+      notify('error', errorText(error, 'backup.exportFailed', latest.current.locale));
     } finally {
       exportRef.current = false;
       setExporting(false);
     }
-  };
+  }, [handleApiError, notify]);
+
+  const exportNow = useCallback(() => void exportBackup(), [exportBackup]);
 
   const onFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -593,8 +602,9 @@ export default function App() {
     }
   };
 
-  const syncTask = (task: Task) => {mutate((before) => ({...before, tasks: putRow(before.tasks, task)})); return task;};
-  const toggleTask = async (task: Task) => {
+  const syncTask = useCallback((task: Task) => {mutate((before) => ({...before, tasks: putRow(before.tasks, task)})); return task;}, [mutate]);
+  const toggleTask = useCallback(async (task: Task) => {
+    const {date} = latest.current;
     const next = task.status === 'done' ? (task.dueDate && task.dueDate > date ? 'upcoming' : 'today') : 'done';
     try {
       return syncTask(await api<Task>(`/tasks/${task.id}`, 'PATCH', {status: next, date}));
@@ -606,10 +616,11 @@ export default function App() {
       if (handleApiError(error)) throw error;
       throw error;
     }
-  };
-  const taskMutation = {
+  }, [handleApiError, queueEdit, syncTask]);
+  const taskMutation = useMemo(() => ({
     toggle: toggleTask,
     async save(input: TaskInput, id?: number) {
+      const {date, data} = latest.current;
       if (id) {
         try {
           return syncTask(await api<Task>(`/tasks/${id}`, 'PATCH', {...input, date}));
@@ -636,9 +647,10 @@ export default function App() {
     async remove(id: number) {
       deferDelete('tasks', id, `/tasks/${id}`, (before) => ({...before, tasks: before.tasks.filter((item) => item.id !== id)}), 'task');
     },
-  };
-  const noteMutation = {
+  }), [deferDelete, handleApiError, queueCreate, queueEdit, syncTask, toggleTask]);
+  const noteMutation = useMemo(() => ({
     async save(input: NoteInput, id?: number) {
+      const {data} = latest.current;
       if (id) {
         try {
           const note = await api<Note>(`/notes/${id}`, 'PATCH', input);
@@ -671,9 +683,10 @@ export default function App() {
     async remove(id: number) {
       deferDelete('notes', id, `/notes/${id}`, (before) => ({...before, notes: before.notes.filter((item) => item.id !== id)}), 'note');
     },
-  };
-  const syncHabit = (habit: Habit) => {mutate((before) => ({...before, habits: putRow(before.habits, habit)})); return habit;};
-  const trackHabit = async (id: number, checkDate: string, done: boolean) => {
+  }), [deferDelete, handleApiError, mutate, queueCreate, queueEdit]);
+  const syncHabit = useCallback((habit: Habit) => {mutate((before) => ({...before, habits: putRow(before.habits, habit)})); return habit;}, [mutate]);
+  const trackHabit = useCallback(async (id: number, checkDate: string, done: boolean) => {
+    const {date, data} = latest.current;
     try {
       return syncHabit(await api<Habit>(listFor(`/habits/${id}/completions/${checkDate}`, date), 'PUT', {done}));
     } catch (error) {
@@ -687,10 +700,11 @@ export default function App() {
       handleApiError(error);
       throw error;
     }
-  };
-  const habitMutation = {
+  }, [handleApiError, queueEdit, syncHabit]);
+  const habitMutation = useMemo(() => ({
     track: (habit: Habit, checked: string, done: boolean) => trackHabit(habit.id, checked, done),
     async save(input: HabitInput, id?: number) {
+      const {date, data} = latest.current;
       try {
         return syncHabit(await api<Habit>(listFor(id ? `/habits/${id}` : '/habits', date), id ? 'PATCH' : 'POST', input));
       } catch (error) {
@@ -708,8 +722,8 @@ export default function App() {
     async remove(id: number) {
       deferDelete('habits', id, `/habits/${id}`, (before) => ({...before, habits: before.habits.filter((item) => item.id !== id)}));
     },
-  };
-  const focusMutation = {
+  }), [deferDelete, handleApiError, queueEdit, syncHabit, trackHabit]);
+  const focusMutation = useMemo(() => ({
     async settings(input: TimerSettings) {
       try {
         const timerSettings = await api<TimerSettings>('/timer-settings', 'PATCH', input);
@@ -734,10 +748,22 @@ export default function App() {
       deferDelete('sessions', id, `/sessions/${encodeURIComponent(id)}`, (before) => ({...before, sessions: before.sessions.filter((item) => item.id !== id)}));
     },
     async complete(taskId: number) {
-      const task = data?.tasks.find((item) => item.id === taskId);
+      const task = latest.current.data?.tasks.find((item) => item.id === taskId);
       if (task) await toggleTask(task);
     },
-  };
+  }), [addSession, deferDelete, handleApiError, mutate, toggleTask]);
+  // Props handed to memoized pages are stable, so the clock ticking once a
+  // second re-renders the screen that shows it and nothing else.
+  const trackToday = useCallback((id: number, done: boolean) => trackHabit(id, latest.current.date, done), [trackHabit]);
+  const startFocus = useCallback(() => {
+    const {timer: current, data: rows} = latest.current;
+    if (!current.running && rows) current.start(rows.timerSettings.focusMinutes);
+    location.hash = '#focus';
+  }, []);
+  const newTask = useCallback(() => setQuick({kind: 'task'}), []);
+  const newNote = useCallback(() => setQuick({kind: 'note'}), []);
+  const openEvening = useCallback(() => setEvening(true), []);
+  const syncNow = useCallback(() => {reload(); void flushOutbox();}, [flushOutbox, reload]);
   // Pages only ever see rows that are not waiting out an undo window.
   const visible = useMemo<Data>(() => data ? visibleData(data, hidden) : {tasks: [], notes: [], habits: [], sessions: [], timerSettings: {focusMinutes: 25, breakMinutes: 5}}, [data, hidden]);
   return <>
@@ -757,7 +783,7 @@ export default function App() {
               onChange={(event) => void onFileSelected(event)}
             />
             <div className="desktop-actions">
-              <button type="button" className="button secondary" onClick={() => void exportBackup()} disabled={exporting || importing} title={t('header.exportTitle')}>
+              <button type="button" className="button secondary" onClick={exportNow} disabled={exporting || importing} title={t('header.exportTitle')}>
                 {exporting ? <LoaderCircle className="spin" size={17}/> : <FileDown size={17}/>}
                 <span>{t('header.export')}</span>
               </button>
@@ -829,16 +855,16 @@ export default function App() {
           date={date}
           data={visible}
           toggle={toggleTask}
-          track={(id, done) => trackHabit(id, date, done)}
-          onNewTask={() => setQuick({kind: 'task'})}
-          onNewNote={() => setQuick({kind: 'note'})}
-          onStartFocus={() => {if (!timer.running) timer.start(data.timerSettings.focusMinutes); location.hash = '#focus';}}
+          track={trackToday}
+          onNewTask={newTask}
+          onNewNote={newNote}
+          onStartFocus={startFocus}
           saveNote={noteMutation.save}
-          onEvening={() => setEvening(true)}
+          onEvening={openEvening}
           lastExport={lastExport}
-          onExport={() => void exportBackup()}
+          onExport={exportNow}
           pending={outbox.length}
-          onSync={() => {reload(); void flushOutbox();}}
+          onSync={syncNow}
         />}
         {page === 'tasks' && <Tasks tasks={visible.tasks} date={date} mutation={taskMutation} seed={seed}/>}
         {page === 'notes' && <Notes notes={visible.notes} tasks={visible.tasks} mutation={noteMutation} seed={seed}/>}
@@ -884,7 +910,7 @@ export default function App() {
           onClose={() => setPalette(false)}
           onNewTask={(title) => setQuick({kind: 'task', title: title || undefined})}
           onNewNote={(title) => setQuick({kind: 'note', title: title || undefined})}
-          onStartFocus={() => {if (!timer.running) timer.start(data.timerSettings.focusMinutes); location.hash = '#focus';}}
+          onStartFocus={startFocus}
           onNavigate={(hash) => {location.hash = hash;}}
           onSearch={(hash, query) => {setSeed({text: query, at: Date.now()}); location.hash = hash;}}
         />

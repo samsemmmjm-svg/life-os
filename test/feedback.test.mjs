@@ -5,6 +5,13 @@ import test from 'node:test';
 // stripping is available (>=22.18); older runtimes skip instead of failing.
 const skip = process.features.typescript ? false : 'Node without TypeScript type stripping';
 
+// English and French live in their own chunks now; load them before asserting
+// their wording (the app does the same through ensureLocale).
+const loadLocales = async () => {
+  const {ensureLocale} = await import('../src/i18n/index.ts');
+  for (const locale of ['en', 'fr']) await ensureLocale(locale);
+};
+
 test('notice queue keeps the newest two and de-duplicates by id', {skip}, async () => {
   const {addNotice, dropNotice, noticeLimit} = await import('../src/feedback.ts');
   const first = {id: '1', tone: 'success', text: 'أ'};
@@ -23,6 +30,7 @@ test('notice queue keeps the newest two and de-duplicates by id', {skip}, async 
 
 test('error text keeps server wording and localises the fallback', {skip}, async () => {
   const {errorText, retryText} = await import('../src/feedback.ts');
+  await loadLocales();
 
   // The API answers in the UI language, so its message always wins.
   assert.equal(errorText({message: 'رمز الدخول غير صحيح.', status: 401}, 'error.save', 'ar'), 'رمز الدخول غير صحيح.');
@@ -43,6 +51,7 @@ test('error text keeps server wording and localises the fallback', {skip}, async
 
 test('success wording stays consistent per entity, action and language', {skip}, async () => {
   const {savedText, taskToggleText, habitToggleText} = await import('../src/feedback.ts');
+  await loadLocales();
 
   assert.equal(savedText('task', 'created', 'ar'), 'أُضيفت المهمة.');
   assert.equal(savedText('task', 'updated', 'ar'), 'حُدّثت المهمة.');

@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, ApiError, kindName, type Session, type SessionKind} from './api';
 import type {Key} from './i18n';
 import {dayKey} from './time';
+import {deadlineFrom, isDue, remainingAt, tickMs} from './timerClock';
 
 const timerKey = 'masar.timer.v1';
 const queueKey = 'masar.sessions.pending.v1';
@@ -88,11 +89,13 @@ export function usePomodoro(onSaved: (session: Session) => void) {
   useEffect(() => {
     if (state.deadline === null) return;
     const tick = () => setNow(Date.now());
-    const interval = window.setInterval(tick, 250);
+    // The clock shows whole seconds and the dial is smoothed by CSS, so a
+    // second per tick is enough — and four times less work than 250 ms.
+    const interval = window.setInterval(tick, tickMs);
     return () => window.clearInterval(interval);
   }, [state.deadline]);
   useEffect(() => {
-    if (!state.deadline || state.deadline > now || !state.id) return;
+    if (!state.id || !isDue(state, now)) return;
     const ended = new Date(state.deadline);
     const session: Session = {id: state.id, kind: state.kind, minutes: state.minutes, date: dayKey(ended), endedAt: ended.toISOString(), label: '', taskId: state.taskId};
     setPending((items) => {
@@ -103,7 +106,7 @@ export function usePomodoro(onSaved: (session: Session) => void) {
     setAlert(state.kind === 'focus' ? 'focus.alertFocus' : 'focus.alertBreak');
     if (now - ended.getTime() < 20_000) chime();
   }, [now, remember, state]);
-  const remaining = state.deadline === null ? state.remaining : Math.max(0, state.deadline - now);
+  const remaining = remainingAt(state, now);
   return {
     state, remaining, running: state.deadline !== null, alert, pendingCount: pending.length, saveError,
     stuck: entry !== undefined && stuckId === entry.id,
@@ -129,13 +132,13 @@ export function usePomodoro(onSaved: (session: Session) => void) {
       if (state.deadline !== null) return;
       unlockSound(); setAlert('');
       const active = state.id && state.remaining > 0 ? state : blank(state.kind, minutes, state.taskId);
-      const start = Date.now(); setNow(start);
-      const id = active.id ?? (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `session-${start}-${Math.random().toString(36).slice(2)}`);
-      remember({...active, id, deadline: start + active.remaining});
+      const now = Date.now(); setNow(now);
+      const id = active.id ?? (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `session-${now}-${Math.random().toString(36).slice(2)}`);
+      remember({...active, id, deadline: deadlineFrom(active.remaining, now)});
     },
     pause() {
       if (state.deadline === null) return;
-      const left = state.deadline - Date.now();
+      const left = remainingAt(state, Date.now());
       if (left <= 0) {setNow(Date.now()); return;}
       remember({...state, remaining: left, deadline: null});
     },

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {memo, useState} from 'react';
 import {Check, Flame, Pencil, Plus, Sprout, Trash2} from 'lucide-react';
 import {type Habit, type HabitInput} from './api';
 import {habitToggleText, savedText} from './feedback';
@@ -51,7 +51,7 @@ function HabitCard({habit, date, mutation, onEdit, onDelete}: {habit: Habit; dat
   </li>;
 }
 
-export function Habits({habits, date, mutation}: {habits: Habit[]; date: string; mutation: Mutation}) {
+function HabitsView({habits, date, mutation}: {habits: Habit[]; date: string; mutation: Mutation}) {
   const {t, locale} = useT();
   const [edit, setEdit] = useState<Habit | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Habit | null>(null);
@@ -63,3 +63,6 @@ export function Habits({habits, date, mutation}: {habits: Habit[]; date: string;
     {deleting && <ConfirmDelete name={deleting.name} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
   </div>;
 }
+
+/** Pages are memoized: their props are stable, so a clock tick elsewhere skips them. */
+export const Habits = memo(HabitsView);
