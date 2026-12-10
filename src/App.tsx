@@ -28,6 +28,7 @@ import {dequeue, enqueue, enqueueUpdate, isOfflineError, readOutbox, updateId, w
 import {editedNote, editedTask, toggledTask, trackedHabit} from './offlineEdits';
 import {clearSnapshot, readSnapshot, snapshotFor, snapshotIsOld, writeSnapshot} from './snapshot';
 import {readScroll, writeScroll} from './scroll';
+import {readIntake, stripIntake, type Intake} from './intake';
 import {readLastSync, writeLastSync} from './sync';
 import {readLastExport, writeLastExport} from './backupReminder';
 
@@ -197,7 +198,12 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
-  const [quick, setQuick] = useState<{kind: 'task' | 'note'; title?: string} | null>(null);
+  const [quick, setQuick] = useState<{kind: 'task' | 'note'; title?: string; body?: string} | null>(null);
+  // A share from the phone's share sheet, or a long-press shortcut, arrives as
+  // query parameters. It is read once, and the address bar is cleaned so a
+  // reload never reopens the same editor over fresh work.
+  const [intake] = useState<Intake>(() => readIntake(location.search));
+  const intakeApplied = useRef(false);
   const [palette, setPalette] = useState(false);
   const [evening, setEvening] = useState(false);
   const [seed, setSeed] = useState<{text: string; at: number}>({text: '', at: 0});
@@ -374,6 +380,16 @@ export default function App() {
     }
     syncing.current = false;
   }, [date, handleApiError, locale, mutate, notify, reload, t]);
+
+  // The intake waits for the rows to load, so a share opened from cold never
+  // lands on the passcode gate or on an empty screen.
+  useEffect(() => {
+    if (!intake.kind || intakeApplied.current || locked || !data) return;
+    intakeApplied.current = true;
+    if (intake.kind === 'focus') location.hash = '#focus';
+    else setQuick({kind: intake.kind, title: intake.title || undefined, body: intake.body || undefined});
+    history.replaceState(null, '', stripIntake(location.href));
+  }, [data, intake, locked]);
 
   // H1: every page returns to where it was left, once its content is on screen.
   const restoredFor = useRef<Page | null>(null);
@@ -902,7 +918,7 @@ export default function App() {
         <TaskEditor initialStatus="today" initialTitle={quick.title} onClose={() => setQuick(null)} save={taskMutation.save}/>
       )}
       {quick?.kind === 'note' && (
-        <NoteEditor initialTitle={quick.title} tasks={visible.tasks} onClose={() => setQuick(null)} save={noteMutation.save}/>
+        <NoteEditor initialTitle={quick.title} initialBody={quick.body} tasks={visible.tasks} onClose={() => setQuick(null)} save={noteMutation.save}/>
       )}
       {palette && !locked && data && (
         <CommandPalette

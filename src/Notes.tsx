@@ -13,9 +13,10 @@ import {ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useFo
 export type NoteMutation = {save: (input: NoteInput, id?: number) => Promise<Note>; remove: (id: number) => Promise<unknown>};
 const tagsFrom = (text: string) => [...new Set(text.split(/[،,;\n]/).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean))];
 
-export function NoteEditor({note, initialTitle, onClose, save, tasks = [], link = null, onLinkChange, tagOptions = []}: {
+export function NoteEditor({note, initialTitle, initialBody, onClose, save, tasks = [], link = null, onLinkChange, tagOptions = []}: {
   note?: Note;
   initialTitle?: string;
+  initialBody?: string;
   onClose: () => void;
   save: NoteMutation['save'];
   tasks?: Task[];
@@ -35,7 +36,7 @@ export function NoteEditor({note, initialTitle, onClose, save, tasks = [], link 
     }}>
       {draft.hasRestored && <p className="draft-hint muted">{t('draft.restored')} <button type="button" className="text-button" onClick={() => draft.clear()}>{t('draft.discard')}</button></p>}
       <Label id="note-title" text={t('notes.titleField')}><input id="note-title" name="title" dir="auto" maxLength={120} defaultValue={note?.title ?? initialTitle ?? seed.title} placeholder={t('notes.titlePlaceholder')} autoFocus/></Label>
-      <Label id="note-body" text={t('notes.body')}><textarea id="note-body" name="body" dir="auto" className="note-textarea" defaultValue={note?.body ?? seed.body} rows={7} maxLength={12000} placeholder={t('notes.bodyPlaceholder')}/></Label>
+      <Label id="note-body" text={t('notes.body')}><textarea id="note-body" name="body" dir="auto" className="note-textarea" defaultValue={note?.body ?? initialBody ?? seed.body} rows={7} maxLength={12000} placeholder={t('notes.bodyPlaceholder')}/></Label>
       <Label id="note-tags" text={t('notes.tags')} hint={t('notes.tagsHint')}><input id="note-tags" name="tags" dir="auto" list="note-tag-options" placeholder={t('notes.tagsPlaceholder')} maxLength={250} defaultValue={note?.tags.join(t('common.listSeparator')) ?? seed.tags}/>{tagOptions.length > 0 && <datalist id="note-tag-options">{tagOptions.map((tag) => <option key={tag} value={tag}/>)}</datalist>}</Label>
       {note && onLinkChange && <Label id="note-link" text={t('notes.linkLabel')}><select id="note-link" value={link ?? ''} onChange={(event) => onLinkChange(event.target.value ? Number(event.target.value) : null)}><option value="">{t('notes.linkNone')}</option>{tasks.filter((task) => task.id > 0).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></Label>}
       <FormError error={submit.error}/>
