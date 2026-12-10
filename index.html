@@ -3,12 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#101826" />
+    <meta name="theme-color" content="#101826" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)" />
     <meta name="description" content="مسار: مساحة محلية لمهامك وأفكارك وعاداتك ووقت تركيزك." />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/icons/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>مسار</title>
+    <style>
+      html { background: #101826; }
+      @media (prefers-color-scheme: light) { html { background: #f4f7fb; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>

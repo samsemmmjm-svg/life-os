@@ -20,10 +20,18 @@ export function TaskRow({task, onEdit, onDelete, onToggle, pinned, onPin, noteCo
   const submit = useSubmit();
   const priority = priorities(locale)[task.priority];
   const pending = task.id < 0;
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {if (submit.error) setClosing(false);}, [submit.error]);
   const pinLabel = t(pinned ? 'tasks.unpinAria' : 'tasks.pinAria', {title: task.title});
-  return <li className={`task-row panel${pending ? ' is-pending' : ''}`} data-task-id={task.id}>
+  const toggle = () => {
+    if (task.status === 'done' || pending) {void submit.run(onToggle, taskToggleText(task.status !== 'done', locale)); return;}
+    // Let the row finish its exit before the tab change removes it.
+    setClosing(true);
+    window.setTimeout(() => {void submit.run(onToggle, taskToggleText(true, locale));}, 190);
+  };
+  return <li className={`task-row panel${pending ? ' is-pending' : ''}${closing ? ' is-closing' : ''}`} data-task-id={task.id}>
     <div className="task-main flex items-start gap-3">
-      <CheckButton done={task.status === 'done'} busy={submit.busy} disabled={pending} label={t(task.status === 'done' ? 'tasks.reopen' : 'tasks.complete', {title: task.title})} onClick={() => void submit.run(onToggle, taskToggleText(task.status !== 'done', locale))}/>
+      <CheckButton done={task.status === 'done'} busy={submit.busy} disabled={pending} label={t(task.status === 'done' ? 'tasks.reopen' : 'tasks.complete', {title: task.title})} onClick={toggle}/>
       <div className="min-w-0 grow">
         <h3 dir="auto" className={task.status === 'done' ? 'completed-title' : ''}>{task.title}{pinned && <span className="pin-badge">{t('tasks.pinnedLabel')}</span>}{pending && <span className="pending-badge">{t('offline.pendingBadge')}</span>}</h3>
         {task.details && <p className="item-description" dir="auto">{task.details}</p>}
