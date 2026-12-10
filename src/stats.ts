@@ -1,6 +1,6 @@
-import {type Session, type Task} from './api';
+import type {Session, Task} from './api';
 import {translate, type Locale} from './i18n/index.ts';
-import {shiftDay} from './time';
+import {shiftDay} from './time.ts';
 
 export const weekLength = 7;
 
@@ -21,13 +21,14 @@ export type WeekStats = {
 };
 
 /**
- * Aggregates the seven days ending on `end` (inclusive) from the sessions and
- * tasks already stored in SQLite, so the summary never drifts from the data.
+ * Aggregates seven days ending on `end` (inclusive), or the calendar week that
+ * starts on `start`, from the rows already stored in SQLite, so the summary
+ * never drifts from the data.
  */
-export function weekStats(sessions: Session[], tasks: Task[], end: string, locale: Locale): WeekStats {
-  const start = shiftDay(end, -(weekLength - 1));
+export function weekStats(sessions: Session[], tasks: Task[], end: string, locale: Locale, start?: string): WeekStats {
+  const from = start ?? shiftDay(end, -(weekLength - 1));
   const days: DayStat[] = Array.from({length: weekLength}, (_, index) => ({
-    date: shiftDay(start, index), focusMinutes: 0, focusSessions: 0, breakMinutes: 0, tasksDone: 0,
+    date: shiftDay(from, index), focusMinutes: 0, focusSessions: 0, breakMinutes: 0, tasksDone: 0,
   }));
   const byDate = new Map(days.map((day) => [day.date, day]));
 
@@ -69,15 +70,17 @@ export function weekStats(sessions: Session[], tasks: Task[], end: string, local
   const focusSessions = days.reduce((sum, day) => sum + day.focusSessions, 0);
   const bestDay = days.reduce<DayStat | null>((best, day) => day.focusMinutes > (best?.focusMinutes ?? 0) ? day : best, null);
 
+  // With a calendar week the average is over the days that actually happened.
+  const elapsed = Math.min(weekLength, Math.max(1, Math.round((new Date(`${end}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86_400_000) + 1));
   return {
-    start,
+    start: from,
     end,
     days,
     focusMinutes,
     focusSessions,
     breakMinutes: days.reduce((sum, day) => sum + day.breakMinutes, 0),
     tasksDone: days.reduce((sum, day) => sum + day.tasksDone, 0),
-    averageMinutes: Math.round(focusMinutes / weekLength),
+    averageMinutes: Math.round(focusMinutes / (start ? elapsed : weekLength)),
     bestDay,
     unlinkedMinutes,
     tasks: [...perTask.values()].sort((a, b) => b.minutes - a.minutes || b.sessions - a.sessions),

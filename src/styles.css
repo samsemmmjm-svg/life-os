@@ -292,6 +292,12 @@ input[dir='auto'], textarea[dir='auto'] { text-align: start; }
 .goal-head b { color: var(--text); font-variant-numeric: tabular-nums; }
 .goal-note { margin: 0; font-size: .78rem; }
 .stats-page .tag b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.pending-row { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; padding: .6rem .7rem; }
+.pending-row p { flex: 1; min-width: 0; margin: 0; font-size: .8rem; }
+.pending-row .text-button { margin-inline-start: auto; }
+.session-search { display: grid; gap: .3rem; }
+.session-search p { margin: 0; font-size: .78rem; }
+.week-bar.is-future { opacity: .38; }
 .reminder-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem .7rem; align-items: start; padding: .85rem; }
 .reminder-copy { min-width: 0; }
 .reminder-copy p { margin: .15rem 0 0; font-size: .82rem; }

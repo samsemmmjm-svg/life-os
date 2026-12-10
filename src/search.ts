@@ -38,6 +38,13 @@ export function searchAll(data: SearchData, query: string, locale: Locale, limit
   return hits;
 }
 
+/** Focus history filter: matches the session title, its day and an optional extra text. */
+export function filterSessions<T extends {date: string; minutes: number}>(sessions: T[], query: string, locale: Locale, text: (session: T) => string = () => ''): T[] {
+  const needle = normalize(query, locale);
+  if (!needle) return sessions;
+  return sessions.filter((session) => normalize(`${text(session)} ${session.date} ${session.minutes}`, locale).includes(needle));
+}
+
 /** The line shown under a result: the matching text, trimmed to one short line. */
 export const excerpt = (hit: SearchHit, width = 90) => {
   const text = hit.detail.replace(/\s+/gu, ' ').trim();
