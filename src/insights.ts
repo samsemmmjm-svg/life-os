@@ -64,11 +64,79 @@ export const totalsBetween = (sessions: SessionShape[], tasks: TaskShape[], star
   };
 };
 
-/** The seven days ending on `end`, plus the seven before it. */
-export const weekWindows = (end: string) => ({
-  current: {start: shiftDay(end, -6), end},
-  previous: {start: shiftDay(end, -13), end: shiftDay(end, -7)},
+export type Window = {start: string; end: string};
+
+/** Two equal windows ending on `end`: the last `days` and the `days` before them. */
+export const rangeWindows = (end: string, days: number) => ({
+  current: {start: shiftDay(end, -(days - 1)), end},
+  previous: {start: shiftDay(end, -(2 * days - 1)), end: shiftDay(end, -days)},
 });
+
+/** The seven days ending on `end`, plus the seven before it. */
+export const weekWindows = (end: string) => rangeWindows(end, 7);
+
+export const averagePerDay = (minutes: number, days: number) => days > 0 ? minutes / days : 0;
+
+export type Streaks = {current: number; longest: number};
+
+/** Consecutive days with focus minutes: the run ending on the last day, and the best in the window. */
+export function streaks(days: {date: string; minutes: number}[]): Streaks {
+  let current = 0;
+  let longest = 0;
+  let run = 0;
+  for (const day of days) {
+    if (day.minutes > 0) {
+      run += 1;
+      longest = Math.max(longest, run);
+    } else {
+      run = 0;
+    }
+  }
+  for (let index = days.length - 1; index >= 0; index -= 1) {
+    if (days[index].minutes > 0) current += 1;
+    else break;
+  }
+  return {current, longest};
+}
+
+export type DayTotal = {date: string; minutes: number};
+
+/** The busiest focus days, most minutes first, newest first on ties. */
+export function bestDays(sessions: SessionShape[], limit = 5): DayTotal[] {
+  const buckets = new Map<string, number>();
+  for (const session of sessions) {
+    if (session.kind !== 'focus') continue;
+    buckets.set(session.date, (buckets.get(session.date) ?? 0) + session.minutes);
+  }
+  return [...buckets.entries()]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))
+    .slice(0, Math.max(0, limit))
+    .map(([date, minutes]) => ({date, minutes}));
+}
+
+type CsvSession = {kind: string; minutes: number; date: string; label?: string};
+type CsvTask = {title: string; status: string; dueDate: string | null; completedDate: string | null};
+type CsvNote = {title: string; tags: string[]; createdAt: string};
+
+const csvCell = (value: string | number | null | undefined) => {
+  const text = value == null ? '' : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+/** A UTF-8 CSV (with BOM so Excel reads Arabic) of sessions, tasks and notes. */
+export function statsCsv(input: {sessions: CsvSession[]; tasks: CsvTask[]; notes: CsvNote[]}): string {
+  const rows: (string | number)[][] = [['type', 'date', 'title', 'detail', 'minutes']];
+  for (const session of input.sessions) {
+    rows.push(['session', session.date, session.label ?? '', session.kind, session.minutes]);
+  }
+  for (const task of input.tasks) {
+    rows.push(['task', task.completedDate ?? task.dueDate ?? '', task.title, task.status, '']);
+  }
+  for (const note of input.notes) {
+    rows.push(['note', note.createdAt.slice(0, 10), note.title, note.tags.join(' '), '']);
+  }
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
 
 export type Delta = {change: number; pct: number | null};
 

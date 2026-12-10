@@ -1,13 +1,14 @@
 import {useMemo, useState} from 'react';
-import {Clock, Flame, Printer, Target, TrendingDown, TrendingUp} from 'lucide-react';
+import {Clock, Download, Flame, Printer, Target, TrendingDown, TrendingUp} from 'lucide-react';
 import {type Data} from './api';
 import {useT} from './i18n/provider';
 import {monthShort, numeral, shiftDay, shortDay, weekday} from './time';
 import {SectionTitle} from './ui';
 import {useNotices} from './notices';
 import {
-  bestHour, bestWeekday, delta, heatLevel, heatmap, notesByMonth, progress, projection,
-  readGoals, topTags, totalsBetween, weekWindows, writeGoals, type Delta, type Goals,
+  averagePerDay, bestDays, bestHour, bestWeekday, delta, heatLevel, heatmap, notesByMonth,
+  progress, projection, rangeWindows, readGoals, statsCsv, streaks, topTags, totalsBetween,
+  writeGoals, type Delta, type Goals,
 } from './insights';
 
 function DeltaBadge({value}: {value: Delta}) {
@@ -30,8 +31,9 @@ export function Stats({date, data}: {date: string; data: Data}) {
   const {notify} = useNotices();
   const [goals, setGoals] = useState<Goals>(readGoals);
   const [draft, setDraft] = useState<Goals>(goals);
+  const [range, setRange] = useState<7 | 30>(7);
 
-  const windows = useMemo(() => weekWindows(date), [date]);
+  const windows = useMemo(() => rangeWindows(date, range), [date, range]);
   const current = useMemo(() => totalsBetween(data.sessions, data.tasks, windows.current.start, windows.current.end), [data, windows]);
   const previous = useMemo(() => totalsBetween(data.sessions, data.tasks, windows.previous.start, windows.previous.end), [data, windows]);
 
@@ -42,12 +44,28 @@ export function Stats({date, data}: {date: string; data: Data}) {
   const day = bestWeekday(data.sessions);
   const heat = useMemo(() => heatmap(data.sessions, date, 84), [data.sessions, date]);
   const busiest = Math.max(1, ...heat.map((entry) => entry.minutes));
+  const average = averagePerDay(current.minutes, range);
+  const streak = streaks(heat);
+  const best = bestDays(data.sessions, 5);
+  const busiestDay = Math.max(1, ...best.map((entry) => entry.minutes));
   const tags = topTags(data.notes, 6);
   const months = notesByMonth(data.notes, date, 6);
   const busiestMonth = Math.max(1, ...months.map((entry) => entry.count));
   const dayName = (index: number) => {
     const today = new Date(`${date}T12:00:00`).getDay();
     return weekday(shiftDay(date, index - today), locale);
+  };
+  const exportCsv = () => {
+    const blob = new Blob([statsCsv(data)], {type: 'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `masar-${date}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    notify('success', t('stats.csvSaved'));
   };
   const saveGoals = () => {
     setGoals(writeGoals(draft));
@@ -62,7 +80,10 @@ export function Stats({date, data}: {date: string; data: Data}) {
   return <div className="content-stack stats-page">
     <div className="page-intro flex items-start justify-between gap-3">
       <div><h1>{t('stats.title')}</h1><p>{t('stats.text')}</p></div>
-      <button type="button" className="button secondary print-hide" onClick={() => window.print()}><Printer size={17}/>{t('stats.print')}</button>
+      <div className="flex flex-wrap items-center justify-end gap-2 print-hide">
+        <button type="button" className="button secondary" onClick={exportCsv}><Download size={17}/>{t('stats.exportCsv')}</button>
+        <button type="button" className="button secondary" onClick={() => window.print()}><Printer size={17}/>{t('stats.print')}</button>
+      </div>
     </div>
 
     <section className="content-stack">
@@ -86,13 +107,19 @@ export function Stats({date, data}: {date: string; data: Data}) {
     </section>
 
     <section className="content-stack">
-      <SectionTitle title={t('stats.weekCompare')}/>
+      <SectionTitle title={t('stats.weekCompare')} action={<div className="chip-row range-toggle" role="group" aria-label={t('stats.rangeLabel')}>{([7, 30] as const).map((days) => <button key={days} type="button" className="chip" aria-pressed={range === days} onClick={() => setRange(days)}>{t(days === 7 ? 'stats.range7' : 'stats.range30')}</button>)}</div>}/>
       <ul className="stats-tiles">
         {tiles.map((tile) => <li key={tile.key} className="panel stat-tile">
           <span className="muted">{tile.label}</span>
           <b>{numeral(tile.value, locale)}{tile.unit ? ` ${tile.unit}` : ''}</b>
           <DeltaBadge value={tile.change}/>
         </li>)}
+      </ul>
+      <p className="muted goal-note">{t('stats.compareHint', {days: numeral(range, locale)})}</p>
+      <ul className="stats-tiles">
+        <li className="panel stat-tile"><span className="muted">{t('stats.average')}</span><b>{numeral(Math.round(average), locale)}</b><span className="muted">{t('stats.perDayUnit')}</span></li>
+        <li className="panel stat-tile"><span className="muted">{t('stats.streakCurrent')}</span><b>{numeral(streak.current, locale)}</b><span className="muted">{t('stats.dayUnit')}</span></li>
+        <li className="panel stat-tile"><span className="muted">{t('stats.streakLongest')}</span><b>{numeral(streak.longest, locale)}</b><span className="muted">{t('stats.dayUnit')}</span></li>
       </ul>
     </section>
 
@@ -113,6 +140,17 @@ export function Stats({date, data}: {date: string; data: Data}) {
         </div>
         <div className="heat-legend" aria-hidden="true"><span className="heat heat-0"/><span className="heat heat-1"/><span className="heat heat-2"/><span className="heat heat-3"/><span className="heat heat-4"/></div>
       </div>
+    </section>
+
+    <section className="content-stack">
+      <SectionTitle title={t('stats.bestDays')}/>
+      {best.length ? <ul className="panel best-days">
+        {best.map((entry) => <li key={entry.date}>
+          <span className="best-day-date">{shortDay(entry.date, locale)}</span>
+          <div className="progress-track"><div style={{width: `${Math.round(100 * entry.minutes / busiestDay)}%`}}/></div>
+          <b>{numeral(entry.minutes, locale)}</b>
+        </li>)}
+      </ul> : <p className="muted">{t('stats.noneYet')}</p>}
     </section>
 
     <section className="content-stack">

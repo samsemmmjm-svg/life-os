@@ -289,6 +289,10 @@ input[dir='auto'], textarea[dir='auto'] { text-align: start; }
 .goal-head b { color: var(--text); font-variant-numeric: tabular-nums; }
 .goal-note { margin: 0; font-size: .78rem; }
 .stats-page .tag b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.best-days { list-style: none; margin: 0; padding: .7rem .75rem; display: grid; gap: .45rem; }
+.best-days li { display: grid; grid-template-columns: minmax(4.2rem, auto) 1fr minmax(2.2rem, auto); align-items: center; gap: .55rem; font-size: .8rem; }
+.best-day-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.best-days b { text-align: end; font-variant-numeric: tabular-nums; }
 .heat-panel { display: grid; gap: .55rem; }
 .heatmap { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-columns: minmax(0, 1fr); gap: 3px; aspect-ratio: 12 / 7; }
 .heat { display: block; min-width: 0; min-height: 0; border-radius: 2px; background: var(--track); }
@@ -438,7 +442,7 @@ dialog[open]::backdrop { animation: backdrop-in 160ms ease-out; }
 
 /* ---- Printable weekly report (C7) -------------------------------------- */
 @media print {
-  .app-header, .bottom-nav, .skip-link, .search-pill, .print-hide, .notice-list, .splash { display: none !important; }
+  .app-header, .bottom-nav, .skip-link, .search-pill, .print-hide, .range-toggle, .notice-list, .splash { display: none !important; }
   html, body { background: #fff !important; color: #0b0f14 !important; }
   .main-shell { padding: 0 !important; }
   a { color: inherit !important; text-decoration: none !important; }

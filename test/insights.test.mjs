@@ -113,3 +113,55 @@ test('the projection turns the recent pace into days left', {skip}, async () => 
   assert.deepEqual(projection(300, 300), {perDay: 42.857142857142854, daysLeft: 0});
   assert.deepEqual(projection(100, 0), {perDay: 14.285714285714286, daysLeft: 0});
 });
+
+test('range windows compare two equal periods, not overlapping', {skip}, async () => {
+  const {rangeWindows, averagePerDay} = await import('../src/insights.ts');
+  assert.deepEqual(rangeWindows(end, 30), {
+    current: {start: '2026-11-11', end},
+    previous: {start: '2026-10-12', end: '2026-11-10'},
+  });
+  assert.deepEqual(rangeWindows(end, 7).previous, {start: '2026-11-27', end: '2026-12-03'});
+  assert.equal(averagePerDay(210, 7), 30);
+  assert.equal(averagePerDay(10, 0), 0);
+});
+
+test('streaks count the run ending today and the best run in the window', {skip}, async () => {
+  const {streaks} = await import('../src/insights.ts');
+  const day = (date, minutes) => ({date, minutes});
+  assert.deepEqual(streaks([day('a', 10), day('b', 0), day('c', 5), day('d', 5)]), {current: 2, longest: 2});
+  assert.deepEqual(streaks([day('a', 5), day('b', 5), day('c', 5), day('d', 0)]), {current: 0, longest: 3});
+  assert.deepEqual(streaks([day('a', 0), day('b', 0)]), {current: 0, longest: 0});
+  assert.deepEqual(streaks([]), {current: 0, longest: 0});
+});
+
+test('best days ignore breaks and break ties by recency', {skip}, async () => {
+  const {bestDays} = await import('../src/insights.ts');
+  const list = bestDays([
+    session('1', '2026-12-01', 20, at(1, 9)),
+    session('2', '2026-12-02', 50, at(2, 9)),
+    session('3', '2026-12-02', 10, at(2, 15)),
+    session('4', '2026-12-03', 20, at(3, 9)),
+    session('5', '2026-12-04', 99, at(4, 9), 'break'),
+  ], 3);
+  assert.deepEqual(list, [
+    {date: '2026-12-02', minutes: 60},
+    {date: '2026-12-03', minutes: 20},
+    {date: '2026-12-01', minutes: 20},
+  ]);
+  assert.deepEqual(bestDays([], 5), []);
+});
+
+test('the CSV export is quoted, escaped and Excel-friendly', {skip}, async () => {
+  const {statsCsv} = await import('../src/insights.ts');
+  const csv = statsCsv({
+    sessions: [session('1', '2026-12-09', 25, at(9, 9))],
+    tasks: [{title: 'خطة, "سريعة"', status: 'done', dueDate: null, completedDate: '2026-12-09'}],
+    notes: [{title: 'ملاحظة', tags: ['عمل', 'بيت'], createdAt: '2026-12-09T10:00:00.000Z'}],
+  });
+  const lines = csv.split('\r\n');
+  assert.equal(lines[0], '\uFEFFtype,date,title,detail,minutes');
+  assert.equal(lines[1], 'session,2026-12-09,,focus,25');
+  assert.equal(lines[2], 'task,2026-12-09,"خطة, ""سريعة""",done,');
+  assert.equal(lines[3], 'note,2026-12-09,ملاحظة,عمل بيت,');
+  assert.equal(lines.at(-1), '', 'ends with a newline');
+});
