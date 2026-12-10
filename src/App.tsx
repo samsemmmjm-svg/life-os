@@ -1,7 +1,8 @@
 import {useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
-import {BellRing, CircleAlert, ClipboardList, Database, Download, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
+import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
 import {Backups} from './Backups';
+import {DataMenu} from './DataMenu';
 import {Dashboard} from './Dashboard';
 import {Tasks} from './Tasks';
 import {Notes} from './Notes';
@@ -82,7 +83,7 @@ function Install() {
     finally {setPrompt(null);}
   };
   if (installed) return null;
-  return <><button type="button" className="button secondary install" onClick={() => void show()}><Download size={17}/>تثبيت</button>
+  return <><button type="button" className="button secondary install" aria-label="تثبيت التطبيق" title="تثبيت التطبيق" onClick={() => void show()}><Download size={17}/><span className="install-label">تثبيت</span></button>
     {showHelp && <Modal title="تثبيت مسار على الهاتف" onClose={() => setShowHelp(false)}><div className="form-stack">
       <p>افتح مسار في Chrome على هاتفك. من قائمة المتصفح اختر <strong>تثبيت التطبيق</strong> أو <strong>إضافة إلى الشاشة الرئيسية</strong>.</p>
       <p className="muted">شغّل الخادم في Termux عند استخدام التطبيق. التثبيت لا يشغّل الخادم تلقائيًا.</p>
@@ -160,6 +161,7 @@ export default function App() {
   const [weakPasscode, setWeakPasscode] = useState(false);
   const [passcodeNotice, setPasscodeNotice] = useState(true);
   const [showBackups, setShowBackups] = useState(false);
+  const [showDataMenu, setShowDataMenu] = useState(false);
   const [revision, setRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -416,7 +418,7 @@ export default function App() {
     <a href="#content" className="skip-link" onClick={(event) => {event.preventDefault(); document.getElementById('content')?.focus();}}>انتقل إلى المحتوى</a>
     <header className="app-header shell flex items-center justify-between gap-4">
       <Brand/>
-      <div className="flex items-center gap-2">
+      <div className="header-actions">
         {!locked && data && (
           <>
             <input
@@ -426,24 +428,38 @@ export default function App() {
               style={{display: 'none'}}
               onChange={(event) => void onFileSelected(event)}
             />
-            <button type="button" className="button secondary" onClick={() => void exportBackup()} disabled={exporting || importing} title="تصدير نسخة احتياطية JSON">
-              {exporting ? <LoaderCircle className="spin" size={17}/> : <FileDown size={17}/>}
-              <span>تصدير</span>
-            </button>
-            <button type="button" className="button secondary" onClick={() => fileInputRef.current?.click()} disabled={exporting || importing} title="استيراد نسخة احتياطية JSON">
-              {importing ? <LoaderCircle className="spin" size={17}/> : <FileUp size={17}/>}
-              <span>استيراد</span>
-            </button>
-            <button type="button" className="button secondary" onClick={() => setShowBackups(true)} disabled={exporting || importing} title="النسخ الاحتياطية التلقائية والاستعادة">
-              <Database size={17}/>
-              <span>النسخ</span>
+            <div className="desktop-actions">
+              <button type="button" className="button secondary" onClick={() => void exportBackup()} disabled={exporting || importing} title="تصدير نسخة احتياطية JSON">
+                {exporting ? <LoaderCircle className="spin" size={17}/> : <FileDown size={17}/>}
+                <span>تصدير</span>
+              </button>
+              <button type="button" className="button secondary" onClick={() => fileInputRef.current?.click()} disabled={exporting || importing} title="استيراد نسخة احتياطية JSON">
+                {importing ? <LoaderCircle className="spin" size={17}/> : <FileUp size={17}/>}
+                <span>استيراد</span>
+              </button>
+              <button type="button" className="button secondary" onClick={() => setShowBackups(true)} disabled={exporting || importing} title="النسخ الاحتياطية التلقائية والاستعادة">
+                <Database size={17}/>
+                <span>النسخ</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              className="icon-button header-menu"
+              aria-label="إدارة البيانات والنسخ"
+              aria-haspopup="dialog"
+              title="البيانات والنسخ"
+              disabled={exporting || importing}
+              onClick={() => setShowDataMenu(true)}
+            >
+              <EllipsisVertical size={20}/>
             </button>
           </>
         )}
         <Install/>
         {!locked && data && (
-          <button type="button" className="button secondary" onClick={() => void logout()} title="تسجيل الخروج">
-            <LogOut size={17}/>خروج
+          <button type="button" className="button secondary logout" aria-label="تسجيل الخروج" title="تسجيل الخروج" onClick={() => void logout()}>
+            <LogOut size={17}/>
+            <span className="logout-label">خروج</span>
           </button>
         )}
       </div>
@@ -472,6 +488,15 @@ export default function App() {
         {page === 'habits' && <Habits habits={data.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} date={date} tasks={data.tasks} settings={data.timerSettings} sessions={data.sessions} mutation={focusMutation}/>}
       </>}
+      {showDataMenu && (
+        <DataMenu
+          busy={exporting || importing}
+          onClose={() => setShowDataMenu(false)}
+          onBackups={() => {setShowDataMenu(false); setShowBackups(true);}}
+          onExport={() => {setShowDataMenu(false); void exportBackup();}}
+          onImport={() => {setShowDataMenu(false); fileInputRef.current?.click();}}
+        />
+      )}
       {showBackups && (
         <Backups
           onClose={() => setShowBackups(false)}
