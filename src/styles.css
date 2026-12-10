@@ -32,6 +32,16 @@ svg { flex: none; }
 .brand strong, .brand small { display: block; line-height: 1.22; }
 .brand strong { font-size: 1.25rem; font-weight: 850; }
 .brand small { color: var(--muted); margin-block-start: .14rem; font-size: .77rem; }
+.header-actions { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.desktop-actions { display: flex; align-items: center; gap: .45rem; }
+.icon-button.header-menu { display: none; border: 1px solid var(--rule); background: var(--surface-raised); color: var(--text); }
+.menu-actions { display: grid; gap: .5rem; }
+.menu-button { display: flex; align-items: center; gap: .68rem; width: 100%; min-height: 58px; padding: .62rem .72rem; text-align: start; color: var(--text); background: var(--surface-raised); border: 1px solid var(--rule); border-radius: .62rem; }
+.menu-button:hover:not(:disabled) { border-color: var(--accent); }
+.menu-button svg { color: var(--accent); }
+.menu-button span { display: grid; gap: .08rem; min-width: 0; }
+.menu-button strong { font-size: .93rem; font-weight: 800; }
+.menu-button small { color: var(--muted); font-size: .76rem; line-height: 1.5; }
 .main-shell { padding-block: .55rem calc(6.1rem + env(safe-area-inset-bottom, 0px)); }
 .main-shell:focus { outline: none; }
 .content-stack { display: grid; gap: .95rem; min-width: 0; }
@@ -203,6 +213,19 @@ input[dir='auto'], textarea[dir='auto'] { text-align: start; }
 .skip-link:focus { translate: 0 0; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
+@media (max-width: 44rem) {
+  .app-header { gap: .5rem; padding-block-end: .7rem; }
+  .header-actions { gap: .35rem; }
+  .desktop-actions { display: none; }
+  .icon-button.header-menu { display: inline-grid; }
+  .logout { padding-inline: .6rem; }
+  .header-actions .install { padding-inline: .55rem; }
+  .install-label { display: none; }
+}
+@media (max-width: 30rem) {
+  .brand small { display: none; }
+  .brand strong { font-size: 1.15rem; }
+}
 @media (min-width: 42rem) {
   .app-header { padding-block-start: max(1.3rem, env(safe-area-inset-top, 0px)); }
   .content-stack { gap: 1.12rem; }
