@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {BellRing, Coffee, History, Link2, Pause, Pencil, Play, RotateCcw, Settings2, Timer as TimerIcon, Trash2, X} from 'lucide-react';
+import {BellRing, Coffee, History, Link2, Pause, Pencil, Play, RotateCcw, Settings2, Timer as TimerIcon, Trash2, TriangleAlert, X} from 'lucide-react';
 import {kindName, type Session, type SessionKind, type Task, type TimerSettings} from './api';
 import {weekStats} from './stats';
 import {formatClock, numeral, shortDay, timerClock} from './time';
@@ -44,6 +44,7 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
   const [deleting, setDeleting] = useState<Session | null>(null);
   const [switchTo, setSwitchTo] = useState<SessionKind | null>(null);
   const [all, setAll] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const finish = useSubmit();
   const kind = timer.state.kind;
   const preset = durationFor(kind, settings);
@@ -93,7 +94,7 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
     </div>
     {timer.alert && <div className="notice success" role="status"><BellRing size={19}/><span>{timer.alert}</span>{finishedTask && <button type="button" className="text-button" disabled={finish.busy} onClick={() => void finish.run(() => mutation.complete(finishedTask.id))}><Link2 size={15}/>{finish.busy ? 'جارٍ الحفظ…' : 'إكمال المهمة'}</button>}<button type="button" className="icon-button" onClick={timer.clearAlert} aria-label="إخفاء التنبيه"><X size={17}/></button></div>}
     <FormError error={finish.error}/>
-    {timer.pendingCount > 0 && <div className="notice" role="status"><span>{timer.saveError ? 'تعذّر حفظ جلسة. ستُحفظ عند عودة الخادم.' : 'جارٍ حفظ الجلسة…'}</span>{timer.saveError && <button type="button" className="text-button" onClick={timer.retry}>أعد المحاولة</button>}</div>}
+    {timer.pendingCount > 0 && <div className="notice" role="status"><span>{timer.stuck ? 'تعذّر حفظ جلسة بعد عدة محاولات. أعد المحاولة أو تجاهلها.' : timer.saveError ? 'تعذّر حفظ جلسة. ستُحفظ عند عودة الخادم.' : 'جارٍ حفظ الجلسة…'}</span>{timer.stuck ? <><button type="button" className="text-button" onClick={timer.retry}>أعد المحاولة</button><button type="button" className="text-button" onClick={() => setDiscarding(true)}>تجاهل</button></> : timer.saveError && <button type="button" className="text-button" onClick={timer.retry}>أعد المحاولة</button>}</div>}
     <section className="content-stack">
       <SectionTitle title="سجل الجلسات" action={ordered.length > 8 ? <button type="button" className="text-button" onClick={() => setAll(!all)}>{all ? 'الأحدث فقط' : 'عرض الكل'}</button> : undefined}/>
       {ordered.length ? <ul className="items">{(all ? ordered : ordered.slice(0, 8)).map((session) => <li key={session.id} data-session-id={session.id} className="session-row panel"><span className="mini-icon">{session.kind === 'focus' ? <TimerIcon size={20}/> : <Coffee size={20}/>}</span><div className="min-w-0 grow"><h3 dir="auto">{titleOf(session)}</h3><p className="muted">{numeral(session.minutes)} د · {shortDay(session.date)} · {formatClock(session.endedAt)}</p></div><div className="row-actions"><button type="button" className="icon-button" aria-label="تعديل اسم الجلسة" onClick={() => setEdit(session)}><Pencil size={17}/></button><button type="button" className="icon-button destructive" aria-label="حذف الجلسة" onClick={() => setDeleting(session)}><Trash2 size={17}/></button></div></li>)}</ul> : <Empty icon={History} title="لا جلسات مسجّلة بعد" text="أكمل جلسة ليظهر وقتها هنا وفي ملخّص اليوم."/>}
@@ -101,6 +102,7 @@ export function Focus({timer, date, tasks, settings, sessions, mutation}: {timer
     {config && <Settings settings={settings} save={mutation.settings} onClose={() => setConfig(false)}/>}
     {edit && <SessionEditor session={edit} save={mutation.edit} onClose={() => setEdit(null)}/>}
     {deleting && <ConfirmDelete name={titleOf(deleting)} onClose={() => setDeleting(null)} onDelete={() => mutation.remove(deleting.id)}/>}
+    {discarding && <Modal title="تجاهل الجلسة غير المحفوظة؟" tone="danger" onClose={() => setDiscarding(false)}><div className="form-stack"><div className="notice" role="alert"><TriangleAlert size={19}/><span>ستُحذف الجلسة التي تعذّر حفظها نهائيًا ولن تظهر في السجل.</span></div><div className="form-actions"><button className="button danger" type="button" onClick={() => {timer.discard(); setDiscarding(false);}}>تجاهل الجلسة</button><button className="button secondary" type="button" onClick={() => setDiscarding(false)}>إلغاء</button></div></div></Modal>}
     {switchTo && <Modal title="إنهاء الجلسة الحالية؟" onClose={() => setSwitchTo(null)}><div className="form-stack"><p className="muted">لن تُسجّل الجلسة غير المكتملة في السجل.</p><div className="form-actions"><button className="button danger" type="button" onClick={() => {timer.reset(switchTo, durationFor(switchTo, settings)); setSwitchTo(null);}}>إنهاء الجلسة</button><button className="button secondary" type="button" onClick={() => setSwitchTo(null)}>متابعة الحالية</button></div></div></Modal>}
   </div>;
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -6,10 +7,10 @@ import {join} from 'node:path';
 import test from 'node:test';
 import express from 'express';
 import initSqlJs from 'sql.js';
-import {createApiRouter} from '../server/api.mjs';
+import {assertPasscodePolicy, createApiRouter} from '../server/api.mjs';
 import {openStore} from '../server/store.mjs';
 
-async function fixture(t) {
+async function fixture(t, routerOptions = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'life-os-api-'));
   const path = join(dir, 'life.sqlite');
   let store, server, base, token;
@@ -17,7 +18,7 @@ async function fixture(t) {
   async function start() {
     store = await openStore(path);
     const app = express();
-    app.use('/api', express.json({limit: '128kb'}), createApiRouter(store));
+    app.use('/api', express.json({limit: '128kb'}), createApiRouter(store, routerOptions));
     // Body parsing happens before the router, as it does in server/index.mjs.
     app.use((error, _req, res, next) => {
       if (error.type === 'entity.too.large') return res.status(413).json({error: 'البيانات أكبر من الحد المسموح.'});
@@ -51,13 +52,14 @@ async function fixture(t) {
   });
   await start();
 
-  async function request(endpoint, {method = 'GET', status = 200, body, raw} = {}) {
+  async function request(endpoint, {method = 'GET', status = 200, body, raw, auth = true} = {}) {
     const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body));
+    const authorization = auth === false ? {} : {Authorization: `Bearer ${auth === true ? token : auth}`};
     const response = await fetch(base + endpoint, {
       method,
       ...(payload === undefined
-        ? {headers: {Authorization: `Bearer ${token}`}}
-        : {headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`}, body: payload}),
+        ? {headers: authorization}
+        : {headers: {'Content-Type': 'application/json', ...authorization}, body: payload}),
       signal: AbortSignal.timeout(5000),
     });
     const result = await response.text();
@@ -72,7 +74,7 @@ async function fixture(t) {
   }
 
   return {
-    dir, path, request,
+    dir, path, base, request,
     async restart() { await stop(); await start(); },
     get: (endpoint, status = 200) => request(endpoint, {status}),
     post: (endpoint, body, status = 201) => request(endpoint, {method: 'POST', status, body}),
@@ -349,7 +351,39 @@ test('opening a version 1 database adds the optional task link without losing se
   const {Database} = await initSqlJs();
   const legacy = new Database();
   try {
-    legacy.run(`CREATE TABLE sessions (
+    legacy.run(`CREATE TABLE tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      details TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('today', 'upcoming', 'done')),
+      priority TEXT NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
+      due_date TEXT,
+      completed_date TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK ((status = 'done') = (completed_date IS NOT NULL))
+    ) STRICT;
+    CREATE TABLE notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      tags TEXT NOT NULL CHECK (json_valid(tags) AND json_type(tags) = 'array'),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE habits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE habit_completions (
+      habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      PRIMARY KEY (habit_id, day)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE sessions (
       id TEXT PRIMARY KEY,
       kind TEXT NOT NULL CHECK (kind IN ('focus', 'break')),
       minutes INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND CASE kind WHEN 'focus' THEN 180 ELSE 60 END),
@@ -357,6 +391,12 @@ test('opening a version 1 database adds the optional task link without losing se
       ended_at TEXT NOT NULL,
       label TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE timer_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      focus_minutes INTEGER NOT NULL CHECK (focus_minutes BETWEEN 1 AND 180),
+      break_minutes INTEGER NOT NULL CHECK (break_minutes BETWEEN 1 AND 60)
+    ) STRICT;
+    INSERT INTO timer_settings (id, focus_minutes, break_minutes) VALUES (1, 50, 10);
     INSERT INTO sessions (id, kind, minutes, date, ended_at, label)
       VALUES ('old-1', 'focus', 30, '2024-03-01', '2024-03-01T09:00:00.000Z', '');
     PRAGMA user_version = 1;`);
@@ -382,5 +422,120 @@ test('opening a version 1 database adds the optional task link without losing se
     assert.deepEqual(migrated.exec('SELECT task_id FROM sessions')[0].values, [[null]]);
   } finally {
     migrated.close();
+  }
+});
+
+test('the API requires a valid token and rejects forged or expired ones', {
+  skip: Boolean(process.env.LIFE_OS_PASSCODE || process.env.APP_PASSCODE || process.env.LIFE_OS_SESSION_SECRET) && 'custom passcode configured',
+}, async (t) => {
+  const {request} = await fixture(t);
+  assertArabicError(await request('/tasks', {status: 401, auth: false}));
+  assertArabicError(await request('/tasks', {status: 401, auth: 'garbage'}));
+  assertArabicError(await request('/tasks', {status: 401, auth: 'payload.garbage'}));
+  assert.deepEqual(await request('/auth/status', {auth: false}), {protected: true, authenticated: false, weakPasscode: true});
+  assertArabicError(await request('/auth/login', {method: 'POST', status: 401, body: {passcode: 'nope'}, auth: false}));
+
+  const login = await request('/auth/login', {method: 'POST', body: {passcode: '1234'}, auth: false});
+  assert.equal(login.authenticated, true);
+  assert.equal(typeof login.token, 'string');
+  assert.deepEqual(await request('/tasks', {auth: login.token}), []);
+  assert.deepEqual(await request('/auth/status', {auth: login.token}), {protected: true, authenticated: true, weakPasscode: true});
+
+  const payload = Buffer.from(JSON.stringify({exp: Date.now() - 60_000}), 'utf8').toString('base64url');
+  const signature = createHmac('sha256', '1234:life-os-session-key').update(payload).digest('base64url');
+  assertArabicError(await request('/tasks', {status: 401, auth: `${payload}.${signature}`}));
+});
+
+test('repeated failed logins are throttled per client', async (t) => {
+  const {base, request} = await fixture(t, {loginAttempts: 2, loginWindowMs: 60_000});
+  // loginAttempts: 2 blocks the client on the second failure.
+  assertArabicError(await request('/auth/login', {method: 'POST', status: 401, body: {passcode: 'nope'}, auth: false}));
+  assertArabicError(await request('/auth/login', {method: 'POST', status: 429, body: {passcode: 'nope'}, auth: false}));
+
+  const response = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({passcode: 'nope'}),
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(response.status, 429);
+  assert.ok(Number(response.headers.get('Retry-After')) > 0);
+  assertArabicError(await response.json());
+
+  // Even the correct passcode stays blocked until the window ends.
+  assertArabicError(await request('/auth/login', {method: 'POST', status: 429, body: {passcode: '1234'}, auth: false}));
+  assert.deepEqual(await request('/auth/status', {auth: false}), {protected: true, authenticated: false, weakPasscode: true});
+});
+
+test('cloud deployments refuse the default or short passcodes', async () => {
+  const saved = {passcode: process.env.LIFE_OS_PASSCODE, alias: process.env.APP_PASSCODE};
+  try {
+    delete process.env.LIFE_OS_PASSCODE;
+    delete process.env.APP_PASSCODE;
+    assert.throws(() => assertPasscodePolicy(true), /LIFE_OS_PASSCODE/u);
+    process.env.LIFE_OS_PASSCODE = '1234';
+    assert.throws(() => assertPasscodePolicy(true), /LIFE_OS_PASSCODE/u);
+    process.env.LIFE_OS_PASSCODE = 'short';
+    assert.throws(() => assertPasscodePolicy(true), /8/u);
+    process.env.LIFE_OS_PASSCODE = 'a-strong-passcode';
+    assert.doesNotThrow(() => assertPasscodePolicy(true));
+    assert.doesNotThrow(() => assertPasscodePolicy(false));
+  } finally {
+    if (saved.passcode === undefined) delete process.env.LIFE_OS_PASSCODE; else process.env.LIFE_OS_PASSCODE = saved.passcode;
+    if (saved.alias === undefined) delete process.env.APP_PASSCODE; else process.env.APP_PASSCODE = saved.alias;
+  }
+});
+
+test('daily backups rotate, restore the whole database, and reject unsafe input', async (t) => {
+  const {dir, path, get, post, remove} = await fixture(t);
+  const task = await post('/tasks', {title: 'قبل النسخة'});
+  assert.deepEqual(await get('/backups'), []);
+
+  const created = await post('/backups', {}, 201);
+  assert.equal(created.created, true);
+  assert.equal(created.backup.counts.tasks, 1);
+  assert.equal((await post('/backups', {}, 200)).created, false);
+
+  const [daily] = await get('/backups');
+  assert.equal(daily.kind, 'daily');
+  assert.match(daily.name, /^life-\d{4}-\d{2}-\d{2}\.sqlite$/u);
+
+  await remove(`/tasks/${task.id}`);
+  assert.deepEqual(await get('/tasks'), []);
+  const restored = await post(`/backups/${daily.name}/restore`, {}, 200);
+  assert.equal(restored.restored, true);
+  assert.equal(restored.backup.counts.tasks, 1);
+  assert.match(restored.safetyCopy, /^pre-restore-[\w-]+\.sqlite$/u);
+  assert.deepEqual((await get('/tasks')).map(({title}) => title), ['قبل النسخة']);
+  assert.equal((await get('/backups')).filter(({kind}) => kind === 'pre-restore').length, 1);
+
+  // Unsafe names and invalid files are rejected without touching live data.
+  assertArabicError(await post('/backups/..%2F..%2Fsecrets.sqlite/restore', {}, 400));
+  assertArabicError(await post('/backups/life-2020-01-01.sqlite/restore', {}, 404));
+  await writeFile(join(dir, 'backups', 'life-2020-01-02.sqlite'), 'not a database');
+  assertArabicError(await post('/backups/life-2020-01-02.sqlite/restore', {}, 400));
+  assert.deepEqual((await get('/tasks')).map(({title}) => title), ['قبل النسخة']);
+
+  // Retention keeps the newest seven daily copies and two safety copies.
+  const bytes = await readFile(path);
+  for (let day = 1; day <= 9; day += 1) await writeFile(join(dir, 'backups', `life-2020-01-0${day}.sqlite`), bytes);
+  await post('/backups', {}, 200);
+  const names = (await get('/backups')).filter(({kind}) => kind === 'daily').map(({name}) => name);
+  assert.equal(names.length, 7);
+  assert.ok(names.includes(daily.name));
+});
+
+test('the database carries the query indexes without bumping the schema version', async (t) => {
+  const {path} = await fixture(t);
+  const {Database} = await initSqlJs();
+  const db = new Database(await readFile(path));
+  try {
+    assert.deepEqual(db.exec('PRAGMA user_version')[0].values, [[2]]);
+    const names = db.exec("SELECT name FROM sqlite_master WHERE type = 'index'")[0].values.flat();
+    for (const name of ['sessions_ended', 'sessions_date', 'sessions_task', 'tasks_status', 'tasks_completed', 'habit_completions_day', 'notes_updated']) {
+      assert.ok(names.includes(name), `missing index ${name}`);
+    }
+  } finally {
+    db.close();
   }
 });

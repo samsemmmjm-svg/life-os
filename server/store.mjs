@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync} from 'node:fs';
+import {closeSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import initSqlJs from 'sql.js';
 
@@ -60,6 +60,29 @@ const schemaV1ToV2 = `
   PRAGMA user_version = 2;
 `;
 
+// Indexes are not part of the stored data, so they are created in place on every
+// open without bumping user_version. Older builds ignore them safely.
+const indexes = `
+  CREATE INDEX IF NOT EXISTS sessions_ended ON sessions(ended_at DESC, id DESC);
+  CREATE INDEX IF NOT EXISTS sessions_date ON sessions(date);
+  CREATE INDEX IF NOT EXISTS sessions_task ON sessions(task_id);
+  CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status);
+  CREATE INDEX IF NOT EXISTS tasks_completed ON tasks(completed_date);
+  CREATE INDEX IF NOT EXISTS habit_completions_day ON habit_completions(day);
+  CREATE INDEX IF NOT EXISTS notes_updated ON notes(updated_at DESC, id DESC);
+`;
+const indexNames = ['sessions_ended', 'sessions_date', 'sessions_task', 'tasks_status', 'tasks_completed', 'habit_completions_day', 'notes_updated'];
+
+const dailyBackup = /^life-\d{4}-\d{2}-\d{2}\.sqlite$/u;
+const safetyBackup = /^pre-restore-[0-9A-Za-z-]+\.sqlite$/u;
+const DAILY_BACKUPS = 7;
+const SAFETY_BACKUPS = 2;
+
+export class InvalidBackupError extends Error {}
+
+const localDayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const stampKey = (date = new Date()) => date.toISOString().replace(/[:.]/gu, '-');
+
 const timestamps = 'created_at AS createdAt, updated_at AS updatedAt';
 const taskFields = `id, title, details, status, priority, due_date AS dueDate, completed_date AS completedDate, ${timestamps}`;
 const noteFields = `id, title, body, tags, ${timestamps}`;
@@ -112,6 +135,7 @@ const taskValues = ({title, details, status, priority, dueDate, completedDate}) 
 export async function openStore(filePath) {
   const SQL = await initSqlJs();
   const path = resolve(filePath);
+  const backupDir = join(dirname(path), 'backups');
   mkdirSync(dirname(path), {recursive: true, mode: 0o700});
 
   let lastGood;
@@ -166,14 +190,104 @@ export async function openStore(filePath) {
     }
   }
 
-  try {
+  function missingIndexes() {
+    const present = new Set(query("SELECT name FROM sqlite_master WHERE type = 'index'").map(({name}) => name));
+    return indexNames.some((name) => !present.has(name));
+  }
+
+  function prepareSchema() {
     const {user_version: version} = first('PRAGMA user_version');
     if (version === 0) mutate(() => db.run(schema), true);
     else if (version === 1) mutate(() => db.run(schemaV1ToV2), true);
     else if (version !== 2) throw new Error('Unsupported database schema version');
+    if (missingIndexes()) mutate(() => db.run(indexes), true);
+  }
+
+  try {
+    prepareSchema();
   } catch (error) {
     db.close();
     throw error;
+  }
+
+  function backupFiles() {
+    try {
+      return readdirSync(backupDir);
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+
+  function pruneBackups() {
+    const names = backupFiles();
+    const stale = (pattern, keep) => names.filter((name) => pattern.test(name)).sort().reverse().slice(keep);
+    for (const name of [...stale(dailyBackup, DAILY_BACKUPS), ...stale(safetyBackup, SAFETY_BACKUPS)]) {
+      try { unlinkSync(join(backupDir, name)); } catch { /* Another cleanup already removed it. */ }
+    }
+  }
+
+  function backupPath(name) {
+    if (typeof name !== 'string' || (!dailyBackup.test(name) && !safetyBackup.test(name))) {
+      throw new InvalidBackupError('اسم النسخة الاحتياطية غير صالح.');
+    }
+    return join(backupDir, name);
+  }
+
+  function inspectBackup(bytes) {
+    let copy;
+    try {
+      copy = new SQL.Database(bytes);
+    } catch {
+      throw new InvalidBackupError('الملف المحدد ليس قاعدة بيانات SQLite صالحة.');
+    }
+    try {
+      const integrity = copy.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
+      if (integrity !== 'ok') throw new InvalidBackupError('النسخة الاحتياطية تالفة ولا يمكن استعادتها.');
+      const version = copy.exec('PRAGMA user_version')[0]?.values?.[0]?.[0];
+      if (version !== 1 && version !== 2) throw new InvalidBackupError('إصدار قاعدة البيانات في هذه النسخة غير مدعوم.');
+      const tables = new Set((copy.exec("SELECT name FROM sqlite_master WHERE type = 'table'")[0]?.values ?? []).map(([name]) => name));
+      for (const table of ['tasks', 'notes', 'habits', 'habit_completions', 'sessions', 'timer_settings']) {
+        if (!tables.has(table)) throw new InvalidBackupError('النسخة الاحتياطية لا تحتوي بنية قاعدة البيانات المتوقعة.');
+      }
+      return version;
+    } catch (error) {
+      if (error instanceof InvalidBackupError) throw error;
+      throw new InvalidBackupError('الملف المحدد ليس قاعدة بيانات SQLite صالحة.');
+    } finally {
+      copy.close();
+    }
+  }
+
+  function describeBackup(name) {
+    const file = join(backupDir, name);
+    let stats;
+    try {
+      stats = statSync(file);
+    } catch {
+      return null;
+    }
+    let counts = null;
+    try {
+      const copy = new SQL.Database(readFileSync(file));
+      try {
+        const count = (table) => copy.exec(`SELECT COUNT(*) FROM ${table}`)[0]?.values?.[0]?.[0] ?? 0;
+        counts = {tasks: count('tasks'), notes: count('notes'), habits: count('habits'), sessions: count('sessions')};
+      } finally {
+        copy.close();
+      }
+    } catch {
+      counts = null;
+    }
+    const daily = /^life-(\d{4}-\d{2}-\d{2})\.sqlite$/u.exec(name);
+    return {
+      name,
+      kind: daily ? 'daily' : 'pre-restore',
+      date: daily?.[1] ?? stats.mtime.toISOString().slice(0, 10),
+      size: stats.size,
+      createdAt: stats.mtime.toISOString(),
+      counts,
+    };
   }
 
   const getHabit = (id) => first(`SELECT ${habitFields} FROM habits WHERE id = ?`, [id]);
@@ -260,6 +374,53 @@ export async function openStore(filePath) {
     },
     updateSession: (id, {label, taskId}) => mutate(() => first(`UPDATE sessions SET label = ?, task_id = ? WHERE id = ? RETURNING ${sessionFields}`, [label, taskId, id])),
     deleteSession: (id) => mutate(() => first('DELETE FROM sessions WHERE id = ? RETURNING id', [id])),
+
+    createBackup({force = false} = {}) {
+      mkdirSync(backupDir, {recursive: true, mode: 0o700});
+      const name = `life-${localDayKey()}.sqlite`;
+      const exists = backupFiles().includes(name);
+      const created = force || !exists;
+      if (created) writeSnapshot(join(backupDir, name), lastGood ?? db.export());
+      pruneBackups();
+      return {created, backup: describeBackup(name)};
+    },
+    listBackups() {
+      const rank = (name) => dailyBackup.test(name) ? 0 : 1;
+      return backupFiles()
+        .filter((name) => dailyBackup.test(name) || safetyBackup.test(name))
+        .sort((a, b) => rank(a) - rank(b) || b.localeCompare(a))
+        .map(describeBackup)
+        .filter(Boolean);
+    },
+    restoreBackup(name) {
+      const file = backupPath(name);
+      let bytes;
+      try {
+        bytes = readFileSync(file);
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+      const version = inspectBackup(bytes);
+      const previous = lastGood ?? db.export();
+      mkdirSync(backupDir, {recursive: true, mode: 0o700});
+      const safetyCopy = `pre-restore-${stampKey()}.sqlite`;
+      writeSnapshot(join(backupDir, safetyCopy), previous);
+      db.close();
+      try {
+        writeSnapshot(path, bytes);
+        lastGood = bytes;
+        db = openDatabase();
+        prepareSchema();
+      } catch (error) {
+        try { writeSnapshot(path, previous); } catch { /* Keep the in-memory copy anyway. */ }
+        lastGood = previous;
+        try { db = openDatabase(); } catch { /* The next request retries the open. */ }
+        throw error;
+      }
+      pruneBackups();
+      return {restored: true, safetyCopy, version, backup: describeBackup(name)};
+    },
 
     getTimerSettings: () => first(`SELECT ${settingsFields} FROM timer_settings WHERE id = 1`),
     updateTimerSettings: ({focusMinutes, breakMinutes}) => mutate(() => first(`UPDATE timer_settings

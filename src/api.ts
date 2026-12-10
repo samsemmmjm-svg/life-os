@@ -10,7 +10,9 @@ export type SessionKind = 'focus' | 'break';
 export type Session = {id: string; kind: SessionKind; minutes: number; date: string; endedAt: string; label: string; taskId: number | null};
 export type TimerSettings = {focusMinutes: number; breakMinutes: number};
 export type Data = {tasks: Task[]; notes: Note[]; habits: Habit[]; sessions: Session[]; timerSettings: TimerSettings};
-export type AuthStatus = {protected: boolean; authenticated: boolean};
+export type AuthStatus = {protected: boolean; authenticated: boolean; weakPasscode?: boolean};
+export type BackupCounts = {tasks: number; notes: number; habits: number; sessions: number};
+export type Backup = {name: string; kind: 'daily' | 'pre-restore'; date: string; size: number; createdAt: string; counts: BackupCounts | null};
 
 const AUTH_TOKEN_KEY = 'life_os_auth_token';
 
@@ -80,6 +82,11 @@ export async function logoutSession(): Promise<void> {
   await api<{authenticated: boolean}>('/auth/logout', 'POST').catch(() => undefined);
   clearAuthToken();
 }
+
+export const getBackups = (signal?: AbortSignal) => api<Backup[]>('/backups', 'GET', undefined, signal);
+export const createBackup = () => api<{created: boolean; backup: Backup | null}>('/backups', 'POST', {});
+export const restoreBackup = (name: string) =>
+  api<{restored: boolean; safetyCopy: string; version: number; backup: Backup | null}>(`/backups/${encodeURIComponent(name)}/restore`, 'POST', {});
 
 export const listFor = (path: string, date: string) => `${path}?date=${encodeURIComponent(date)}`;
 export const putRow = <T extends {id: number | string}>(rows: T[], row: T): T[] => rows.some(({id}) => id === row.id) ? rows.map((old) => old.id === row.id ? row : old) : [row, ...rows];

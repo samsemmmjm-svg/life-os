@@ -3,7 +3,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import express from 'express';
 import {openStore} from './store.mjs';
-import {createApiRouter} from './api.mjs';
+import {assertPasscodePolicy, createApiRouter} from './api.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root, 'dist');
@@ -14,8 +14,9 @@ const file = process.env.LIFE_OS_DB ? resolve(process.env.LIFE_OS_DB) : join(roo
 if (!existsSync(join(dist, 'index.html'))) throw new Error('Run npm run dev to build the app first.');
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.');
 if (!['127.0.0.1', 'localhost', '0.0.0.0', '::1'].includes(host)) throw new Error('Use a local HOST address.');
-const localNames = new Set(['127.0.0.1', 'localhost', '[::1]', 'nun-growing-bear.abasthan.app']);
+const localNames = new Set(['127.0.0.1', 'localhost', '[::1]']);
 if (host === '0.0.0.0' && process.env.LIFE_OS_ALLOWED_HOST) localNames.add(process.env.LIFE_OS_ALLOWED_HOST);
+assertPasscodePolicy();
 const store = await openStore(file);
 const app = express();
 app.disable('x-powered-by');
@@ -59,6 +60,17 @@ app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({error: 'تعذّر إتمام الطلب. حاول مرة أخرى.'});
 });
+function runBackup() {
+  try {
+    const {created, backup} = store.createBackup();
+    if (created && backup) console.log(`نسخة احتياطية تلقائية: ${backup.name}`);
+  } catch (error) {
+    console.error(`تعذّر إنشاء النسخة الاحتياطية: ${error.message}`);
+  }
+}
+runBackup();
+const backupTimer = setInterval(runBackup, 60 * 60 * 1000);
+backupTimer.unref();
 const server = app.listen(port, host, () => {
   console.log(`مسار: http://${host === '::1' ? '[::1]' : '127.0.0.1'}:${port}/`);
   console.log(`SQLite: ${file}`);
@@ -66,9 +78,13 @@ const server = app.listen(port, host, () => {
 });
 server.on('error', (error) => {
   console.error(error.message);
+  clearInterval(backupTimer);
   store.close();
   process.exitCode = 1;
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => server.close(() => store.close()));
+  process.once(signal, () => {
+    clearInterval(backupTimer);
+    server.close(() => store.close());
+  });
 }
