@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
-import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
+import {BellRing, CircleAlert, ClipboardList, Database, Download, EllipsisVertical, FileDown, FileUp, House, KeyRound, LoaderCircle, LogOut, NotebookPen, RotateCw, Search, Sprout, Timer, X, type LucideIcon} from 'lucide-react';
 import {api, authStatus, clearAuthToken, createBackup, loginWithPasscode, logoutSession, listFor, putRow, ApiError, type Data, type Habit, type HabitInput, type Note, type NoteInput, type Session, type Task, type TaskInput, type TimerSettings} from './api';
 import {Backups} from './Backups';
 import {DataMenu} from './DataMenu';
@@ -18,6 +18,9 @@ import {useT} from './i18n/provider';
 import {BrandMark} from './logo';
 import {Splash} from './Splash';
 import {NoticeList, useNotices} from './notices';
+import {CommandPalette} from './CommandPalette';
+import {EveningReview} from './EveningReview';
+import {changedSince, readVisit, shouldSummarize, writeVisit} from './visit';
 import {hideKey, pendingKey, showKey, undoWindow, visibleData, type UndoEntity} from './undo';
 import {dequeue, enqueue, isOfflineError, readOutbox, writeOutbox, type OutboxKind, type OutboxOp} from './outbox';
 
@@ -168,7 +171,10 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
-  const [quick, setQuick] = useState<'task' | 'note' | null>(null);
+  const [quick, setQuick] = useState<{kind: 'task' | 'note'; title?: string} | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [evening, setEvening] = useState(false);
+  const [seed, setSeed] = useState<{text: string; at: number}>({text: '', at: 0});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [outbox, setOutbox] = useState<OutboxOp[]>(readOutbox);
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -311,6 +317,24 @@ export default function App() {
     window.addEventListener('hashchange', route);
     return () => window.removeEventListener('hashchange', route);
   }, []);
+  // B1: ⌘K / Ctrl+K (and "/" outside a field) opens the palette from anywhere.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)));
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPalette((open) => !open);
+        return;
+      }
+      if (!typing && event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setPalette(true);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
   useEffect(() => {
     const update = () => setDate(dayKey());
     const tick = window.setInterval(update, 30_000);
@@ -347,6 +371,19 @@ export default function App() {
 
     return () => controller.abort();
   }, [date, revision, handleApiError, t]);
+  // B9: a short "since your last visit" note, only after a real absence.
+  const visitChecked = useRef(false);
+  useEffect(() => {
+    if (!data || locked || visitChecked.current) return;
+    visitChecked.current = true;
+    const last = readVisit();
+    writeVisit();
+    if (!shouldSummarize(last)) return;
+    const hours = Math.max(1, Math.round((Date.now() - (last as number)) / 3_600_000));
+    const since = hours >= 48 ? t('visit.days', {count: numeral(Math.round(hours / 24), locale)}) : t('visit.hours', {count: numeral(hours, locale)});
+    const count = changedSince(data, last as number);
+    notify('success', `${t('visit.back', {since})}${count ? ` ${t('visit.changes', {count: numeral(count, locale)})}` : ''}`);
+  }, [data, locked, locale, notify, t]);
   useEffect(() => {
     const reconnect = () => {setRevision((value) => value + 1); void flushOutbox();};
     const offline = () => setOnline(false);
@@ -574,6 +611,7 @@ export default function App() {
       <div className="header-actions">
         {!locked && data && (
           <>
+            <button type="button" className="icon-button search-trigger" aria-label={t('palette.open')} title={`${t('palette.open')} (⌘K)`} onClick={() => setPalette(true)}><Search size={19}/></button>
             <input
               ref={fileInputRef}
               type="file"
@@ -618,6 +656,11 @@ export default function App() {
       </div>
     </header>
     <main id="content" className="shell main-shell" tabIndex={-1}>
+      {!locked && data && (
+        <button type="button" className="search-pill" onClick={() => setPalette(true)} aria-label={t('palette.open')}>
+          <Search size={17}/><span>{t('palette.placeholder')}</span>
+        </button>
+      )}
       <NoticeList/>
       {!online && (
         <div className="notice offline-bar" role="status" aria-live="polite">
@@ -641,13 +684,14 @@ export default function App() {
           data={visible}
           toggle={toggleTask}
           track={(id, done) => trackHabit(id, date, done)}
-          onNewTask={() => setQuick('task')}
-          onNewNote={() => setQuick('note')}
+          onNewTask={() => setQuick({kind: 'task'})}
+          onNewNote={() => setQuick({kind: 'note'})}
           onStartFocus={() => {if (!timer.running) timer.start(data.timerSettings.focusMinutes); location.hash = '#focus';}}
           saveNote={noteMutation.save}
+          onEvening={() => setEvening(true)}
         />}
-        {page === 'tasks' && <Tasks tasks={visible.tasks} date={date} mutation={taskMutation}/>}
-        {page === 'notes' && <Notes notes={visible.notes} mutation={noteMutation}/>}
+        {page === 'tasks' && <Tasks tasks={visible.tasks} date={date} mutation={taskMutation} seed={seed}/>}
+        {page === 'notes' && <Notes notes={visible.notes} tasks={visible.tasks} mutation={noteMutation} seed={seed}/>}
         {page === 'habits' && <Habits habits={visible.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} date={date} tasks={visible.tasks} settings={data.timerSettings} sessions={visible.sessions} mutation={focusMutation}/>}
       </>}
@@ -666,11 +710,25 @@ export default function App() {
           onRestored={(message) => {setShowBackups(false); notify('success', message); reload();}}
         />
       )}
-      {quick === 'task' && (
-        <TaskEditor initialStatus="today" onClose={() => setQuick(null)} save={taskMutation.save}/>
+      {quick?.kind === 'task' && (
+        <TaskEditor initialStatus="today" initialTitle={quick.title} onClose={() => setQuick(null)} save={taskMutation.save}/>
       )}
-      {quick === 'note' && (
-        <NoteEditor onClose={() => setQuick(null)} save={noteMutation.save}/>
+      {quick?.kind === 'note' && (
+        <NoteEditor initialTitle={quick.title} tasks={visible.tasks} onClose={() => setQuick(null)} save={noteMutation.save}/>
+      )}
+      {palette && !locked && data && (
+        <CommandPalette
+          data={visible}
+          onClose={() => setPalette(false)}
+          onNewTask={(title) => setQuick({kind: 'task', title: title || undefined})}
+          onNewNote={(title) => setQuick({kind: 'note', title: title || undefined})}
+          onStartFocus={() => {if (!timer.running) timer.start(data.timerSettings.focusMinutes); location.hash = '#focus';}}
+          onNavigate={(hash) => {location.hash = hash;}}
+          onSearch={(hash, query) => {setSeed({text: query, at: Date.now()}); location.hash = hash;}}
+        />
+      )}
+      {evening && (
+        <EveningReview date={date} save={noteMutation.save} onClose={() => setEvening(false)}/>
       )}
       {pendingImport && (
         <Modal title={t('backup.confirmTitle')} onClose={() => !importing && setPendingImport(null)}>
