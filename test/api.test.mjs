@@ -111,7 +111,8 @@ test('bootstrap starts empty and tasks preserve or clear completion days on stat
   assertTimestamp(task.createdAt);
   assert.deepEqual(task, {
     id: task.id, title: "اقرأ 'كتابًا'", details: '', status: 'today', priority: 'medium',
-    dueDate: '2024-02-29', completedDate: null, createdAt: task.createdAt, updatedAt: task.createdAt,
+    dueDate: '2024-02-29', completedDate: null, recurrence: 'none', seriesId: null,
+    createdAt: task.createdAt, updatedAt: task.createdAt,
   });
   const endpoint = `/tasks/${task.id}`;
   const done = await patch(endpoint, {status: 'done', date: '2024-03-01', priority: 'high'});
@@ -135,6 +136,22 @@ test('bootstrap starts empty and tasks preserve or clear completion days on stat
   assertArabicError(await patch(endpoint, {title: 'غير موجود'}, 404));
   assertArabicError(await remove(endpoint, 404));
   assert.deepEqual(await get('/tasks'), []);
+});
+
+test('a repeating task is accepted, kept, and its next occurrence shows up through the API', async (t) => {
+  const {get, post, patch} = await fixture(t);
+  const task = await post('/tasks', {title: 'بريد الأسبوع', dueDate: '2026-12-10', recurrence: 'weekly'});
+  assert.equal(task.recurrence, 'weekly');
+  assert.equal(task.seriesId, task.id);
+
+  await patch(`/tasks/${task.id}`, {status: 'done', date: '2026-12-10'});
+  const rows = await get('/tasks');
+  assert.equal(rows.length, 2, 'the finished week and the week after it');
+  assert.equal(rows[0].dueDate, '2026-12-17');
+  assert.equal(rows[0].status, 'today');
+  assert.equal(rows[0].recurrence, 'weekly');
+  assert.equal(rows[1].status, 'done');
+  assert.equal(rows[1].completedDate, '2026-12-10');
 });
 
 test('omitted task and habit dates use the server local day', async (t) => {
@@ -262,6 +279,8 @@ test('invalid requests and unknown routes return only an Arabic JSON error', asy
     post('/tasks', {title: '   '}, 400),
     post('/tasks', {title: 'مهمة', status: 'unknown'}, 400),
     post('/tasks', {title: 'مهمة', dueDate: '2024-4-1'}, 400),
+    post('/tasks', {title: 'مهمة', recurrence: 'hourly'}, 400),
+    post('/tasks', {title: 'مهمة', recurrence: 4}, 400),
     post('/tasks', {title: 'مهمة', date: '2024-04-31'}, 400),
     post('/tasks', [], 400),
     remove('/tasks/12.3', 400),
@@ -424,7 +443,7 @@ test('opening a version 1 database adds the optional task link without losing se
 
   const migrated = new Database(await readFile(path));
   try {
-    assert.deepEqual(migrated.exec('PRAGMA user_version')[0].values, [[3]]);
+    assert.deepEqual(migrated.exec('PRAGMA user_version')[0].values, [[4]]);
     assert.deepEqual(migrated.exec('SELECT task_id FROM sessions')[0].values, [[null]]);
   } finally {
     migrated.close();
@@ -536,7 +555,7 @@ test('the database carries the query indexes and reports the current schema vers
   const {Database} = await initSqlJs();
   const db = new Database(await readFile(path));
   try {
-    assert.deepEqual(db.exec('PRAGMA user_version')[0].values, [[3]]);
+    assert.deepEqual(db.exec('PRAGMA user_version')[0].values, [[4]]);
     const names = db.exec("SELECT name FROM sqlite_master WHERE type = 'index'")[0].values.flat();
     for (const name of ['sessions_ended', 'sessions_date', 'sessions_task', 'tasks_status', 'tasks_completed', 'habit_completions_day', 'notes_updated']) {
       assert.ok(names.includes(name), `missing index ${name}`);

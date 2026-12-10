@@ -292,7 +292,7 @@ export default function App() {
     setOutbox((rows) => writeOutbox(enqueue(rows, {id: `create-${kind}-${at}`, kind, op: 'create', body: {...input}, targetId: -at, at})));
     if (kind === 'task') {
       const taskInput = input as TaskInput;
-      const row: Task = {...taskInput, id: -at, createdAt: stamp, updatedAt: stamp, completedDate: taskInput.status === 'done' ? date : null};
+      const row: Task = {...taskInput, id: -at, createdAt: stamp, updatedAt: stamp, completedDate: taskInput.status === 'done' ? date : null, recurrence: taskInput.recurrence ?? 'none', seriesId: null};
       mutate((before) => ({...before, tasks: [row, ...before.tasks]}));
       notify('success', latest.current.t('offline.queued'));
       return row;
@@ -623,7 +623,11 @@ export default function App() {
     const {date} = latest.current;
     const next = task.status === 'done' ? (task.dueDate && task.dueDate > date ? 'upcoming' : 'today') : 'done';
     try {
-      return syncTask(await api<Task>(`/tasks/${task.id}`, 'PATCH', {status: next, date}));
+      const saved = syncTask(await api<Task>(`/tasks/${task.id}`, 'PATCH', {status: next, date}));
+      // A repeating task opens its next occurrence on the server, so the list is
+      // fetched again to show it: one rare request instead of a second source of truth.
+      if (next === 'done' && saved.recurrence !== 'none') reload();
+      return saved;
     } catch (error) {
       if (isOfflineError(error)) {
         queueEdit('task', task.id, {status: next, date});
@@ -632,14 +636,17 @@ export default function App() {
       if (handleApiError(error)) throw error;
       throw error;
     }
-  }, [handleApiError, queueEdit, syncTask]);
+  }, [handleApiError, queueEdit, reload, syncTask]);
   const taskMutation = useMemo(() => ({
     toggle: toggleTask,
     async save(input: TaskInput, id?: number) {
       const {date, data} = latest.current;
       if (id) {
         try {
-          return syncTask(await api<Task>(`/tasks/${id}`, 'PATCH', {...input, date}));
+          const was = data?.tasks.find((item) => item.id === id);
+          const saved = syncTask(await api<Task>(`/tasks/${id}`, 'PATCH', {...input, date}));
+          if (saved.status === 'done' && was?.status !== 'done' && saved.recurrence !== 'none') reload();
+          return saved;
         } catch (error) {
           if (isOfflineError(error)) {
             const local = data?.tasks.find((item) => item.id === id);
@@ -663,7 +670,7 @@ export default function App() {
     async remove(id: number) {
       deferDelete('tasks', id, `/tasks/${id}`, (before) => ({...before, tasks: before.tasks.filter((item) => item.id !== id)}), 'task');
     },
-  }), [deferDelete, handleApiError, queueCreate, queueEdit, syncTask, toggleTask]);
+  }), [deferDelete, handleApiError, queueCreate, queueEdit, reload, syncTask, toggleTask]);
   const noteMutation = useMemo(() => ({
     async save(input: NoteInput, id?: number) {
       const {data} = latest.current;
