@@ -4,6 +4,7 @@ import {type Habit, type HabitInput} from './api';
 import {habitToggleText, savedText} from './feedback';
 import {useT} from './i18n/provider';
 import {numeral, shortDay, weekday} from './time';
+import {isStreakMilestone} from './motion';
 import {ConfirmDelete, Empty, form, FormError, Label, Modal, SubmitButton, useSubmit} from './ui';
 
 type Mutation = {save: (input: HabitInput, id?: number) => Promise<Habit>; remove: (id: number) => Promise<unknown>; track: (habit: Habit, date: string, done: boolean) => Promise<Habit>};
@@ -27,13 +28,23 @@ function HabitEditor({habit, onClose, save}: {habit?: Habit; onClose: () => void
 function HabitCard({habit, date, mutation, onEdit, onDelete}: {habit: Habit; date: string; mutation: Mutation; onEdit: () => void; onDelete: () => void}) {
   const {t, locale} = useT();
   const submit = useSubmit();
-  return <li className="habit-card panel" data-habit-id={habit.id}>
+  // N6: one quiet celebration when a streak reaches a seventh day.
+  const [milestone, setMilestone] = useState(false);
+  const track = (day: Habit['days'][number]) => void submit.run(async () => {
+    const next = await mutation.track(habit, day.date, !day.done);
+    if (!day.done && isStreakMilestone(next.streak)) {
+      setMilestone(true);
+      window.setTimeout(() => setMilestone(false), 1300);
+    }
+    return next;
+  }, habitToggleText(!day.done, locale));
+  return <li className={`habit-card panel${milestone ? ' is-milestone' : ''}`} data-habit-id={habit.id}>
     <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 dir="auto">{habit.name}</h3>{habit.description && <p dir="auto" className="item-description">{habit.description}</p>}</div><div className="row-actions"><button type="button" className="icon-button" aria-label={t('habits.editAria', {name: habit.name})} onClick={onEdit}><Pencil size={17}/></button><button type="button" className="icon-button destructive" aria-label={t('habits.deleteAria', {name: habit.name})} onClick={onDelete}><Trash2 size={17}/></button></div></div>
     <p className="streak"><Flame size={16}/><strong>{numeral(habit.streak, locale)}</strong> {habit.streak === 1 ? t('habits.streakOne') : t('habits.streakMany')}</p>
     <div className="habit-days" aria-label={t('habits.lastSeven')}>
       {habit.days.map((day) => <div key={day.date} className="habit-day">
         <span className="day-caption">{day.date === date ? t('common.today') : weekday(day.date, locale)}</span>
-        <button type="button" aria-label={t('habits.dayAria', {day: day.date === date ? t('common.today') : shortDay(day.date, locale), name: habit.name})} aria-pressed={day.done} data-date={day.date} disabled={submit.busy || day.date > date} className={`day-button ${day.done ? 'checked' : ''} ${day.date === date ? 'is-today' : ''}`} onClick={() => void submit.run(() => mutation.track(habit, day.date, !day.done), habitToggleText(!day.done, locale))}>{day.done ? <Check size={18} strokeWidth={2.5}/> : <span/>}</button>
+        <button type="button" aria-label={t('habits.dayAria', {day: day.date === date ? t('common.today') : shortDay(day.date, locale), name: habit.name})} aria-pressed={day.done} data-date={day.date} disabled={submit.busy || day.date > date} className={`day-button ${day.done ? 'checked' : ''} ${day.date === date ? 'is-today' : ''}`} onClick={() => track(day)}>{day.done ? <Check size={18} strokeWidth={2.5}/> : <span/>}</button>
       </div>)}
     </div>
     <FormError error={submit.error}/>

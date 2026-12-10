@@ -6,7 +6,7 @@ import {useT} from './i18n/provider';
 import {weekStats} from './stats';
 import {fullDay, numeral, remainingToday, weekday} from './time';
 import {orderTasks, TaskRow} from './Tasks';
-import {CheckButton, SectionTitle, useSubmit, FormError} from './ui';
+import {CheckButton, CountUp, SectionTitle, useSubmit, FormError} from './ui';
 import {WeeklyReview} from './WeeklyReview';
 import {planForWeek, readPlan} from './plan';
 import {readWeekStart, weekStartOf} from './weekStart';
@@ -80,10 +80,10 @@ export function Dashboard({date, data, toggle, track, onNewTask, onNewNote, onSt
     <div className="page-intro dashboard-intro"><p className="today-date"><CalendarDays size={17}/>{fullDay(date, locale)}<span className="day-left">{leftHours >= 1 ? t('day.left', {hours: numeral(leftHours, locale), minutes: numeral(leftMinutes, locale)}) : t('day.leftMinutes', {minutes: numeral(leftMinutes, locale)})}</span></p><h1>{t('dash.title')}</h1><p>{t('dash.text')}</p></div>
     <div className={`today-overview panel${celebrate ? ' is-complete' : ''}`} aria-label={t('dash.overview')}>
       <div className="overview-head"><span className="mini-icon"><Check size={21} strokeWidth={2.5}/></span><h2>{t('dash.progress')}</h2></div>
-      <div className="overview-value"><strong key={done}>{numeral(done, locale)}</strong><span>{t('dash.ofTasks', {total: numeral(total, locale)})}</span></div>
+      <div className="overview-value"><strong><CountUp value={done} format={(n) => numeral(n, locale)}/></strong><span>{t('dash.ofTasks', {total: numeral(total, locale)})}</span></div>
       <div className="progress-track" role="meter" aria-label={t('dash.progressLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={t('dash.progressText', {done: numeral(done, locale), total: numeral(total, locale)})}><div style={{width: `${pct}%`}}/></div>
       <p className="muted">{total ? t('dash.remaining', {count: numeral(today.length, locale)}) : t('dash.addFirst')}</p>
-      <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b>{numeral(minutes, locale)} {t('unit.minuteShort')}</b></a></div>
+      <div className="overview-foot"><a href="#habits"><Sprout size={20}/><span>{t('nav.habits')}</span><b>{numeral(habits, locale)} / {numeral(data.habits.length, locale)}</b></a><a href="#focus"><Timer size={20}/><span>{t('nav.focus')}</span><b><CountUp value={minutes} format={(n) => numeral(n, locale)}/> {t('unit.minuteShort')}</b></a></div>
     </div>
     {pending > 0 && <div className="panel pending-row">
       <span className="mini-icon" aria-hidden="true"><RefreshCw size={18}/></span>
