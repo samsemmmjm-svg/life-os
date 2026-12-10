@@ -18,10 +18,10 @@ import {useT} from './i18n/provider';
 import {NoticeList, useNotices} from './notices';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus';
-const links: {id: Page; label: Key; icon: LucideIcon}[] = [
-  {id: 'home', label: 'nav.home', icon: House}, {id: 'tasks', label: 'nav.tasks', icon: ClipboardList},
-  {id: 'notes', label: 'nav.notes', icon: NotebookPen}, {id: 'habits', label: 'nav.habits', icon: Sprout},
-  {id: 'focus', label: 'nav.focus', icon: Timer},
+const links: {id: Page; label: Key; short: Key; icon: LucideIcon}[] = [
+  {id: 'home', label: 'nav.home', short: 'nav.short.home', icon: House}, {id: 'tasks', label: 'nav.tasks', short: 'nav.short.tasks', icon: ClipboardList},
+  {id: 'notes', label: 'nav.notes', short: 'nav.short.notes', icon: NotebookPen}, {id: 'habits', label: 'nav.habits', short: 'nav.short.habits', icon: Sprout},
+  {id: 'focus', label: 'nav.focus', short: 'nav.short.focus', icon: Timer},
 ];
 const readPage = () => links.find(({id}) => `#${id}` === location.hash)?.id ?? 'home';
 
@@ -478,7 +478,7 @@ export default function App() {
       {locked ? <PasscodeGate onSuccess={() => {setLocked(false); reload();}}/> : !data ? loading ? <div className="loading panel" role="status"><LoaderCircle className="spin" size={22}/>{t('header.loadingDay')}</div> : <Empty icon={CircleAlert} title={t('header.offlineTitle')} text={issue || t('header.offlineText')} action={<button type="button" className="button secondary" onClick={reload}><RotateCw size={16}/>{t('common.retryShort')}</button>}/> : <>
         {issue && <div className="notice top-notice" role="alert"><CircleAlert size={19}/><span>{issue}</span><button type="button" className="text-button" onClick={reload}>{t('common.retryAction')}</button></div>}
         {page === 'home' && <Dashboard date={date} data={data} toggle={toggleTask} track={(id, done) => trackHabit(id, date, done)}/>}
-        {page === 'tasks' && <Tasks tasks={data.tasks} mutation={taskMutation}/>}
+        {page === 'tasks' && <Tasks tasks={data.tasks} date={date} mutation={taskMutation}/>}
         {page === 'notes' && <Notes notes={data.notes} mutation={noteMutation}/>}
         {page === 'habits' && <Habits habits={data.habits} date={date} mutation={habitMutation}/>}
         {page === 'focus' && <Focus timer={timer} date={date} tasks={data.tasks} settings={data.timerSettings} sessions={data.sessions} mutation={focusMutation}/>}
@@ -521,7 +521,7 @@ export default function App() {
     </main>
     {!locked && (
       <nav className="bottom-nav" aria-label={t('nav.label')}><div className="nav-inner shell">
-        {links.map(({id, label, icon: Icon}) => <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={page === id ? 2.3 : 1.8}/>{id === 'focus' && timer.running && <i aria-label={t('nav.running')}/>}</span><span>{t(label)}</span></a>)}
+        {links.map(({id, label, short, icon: Icon}) => <a key={id} href={`#${id}`} aria-label={id === 'focus' && timer.running ? `${t(label)} — ${t('nav.running')}` : t(label)} title={t(label)} aria-current={page === id ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={page === id ? 2.3 : 1.8}/>{id === 'focus' && timer.running && <i aria-label={t('nav.running')}/>}</span><span>{t(short)}</span></a>)}
       </div></nav>
     )}
   </>;
