@@ -31,7 +31,9 @@ test('the outbox rejects corrupt entries and caps its size', {skip}, async () =>
   assert.deepEqual(parseOutbox('nope'), []);
   assert.deepEqual(parseOutbox('{"a":1}'), []);
   assert.deepEqual(parseOutbox('[{"id":"a"},{"id":"b","kind":"task","op":"create","at":1}]').map((op) => op.id), ['b']);
-  assert.deepEqual(parseOutbox('[{"id":"c","kind":"habit","op":"create","at":1}]'), []);
+  assert.deepEqual(parseOutbox('[{"id":"c","kind":"session","op":"create","at":1}]'), [], 'unknown kinds are dropped');
+  assert.deepEqual(parseOutbox('[{"id":"u","kind":"task","op":"update","at":1}]'), [], 'an update needs a target row');
+  assert.deepEqual(parseOutbox('[{"id":"u","kind":"habit","op":"update","targetId":3,"day":"10/12/2026","at":1}]'), [], 'a bad day is dropped');
 
   const many = Array.from({length: outboxLimit + 10}, (_, index) => ({id: `op-${index}`, kind: 'task', op: 'create', at: index}));
   const parsed = parseOutbox(JSON.stringify(many));
@@ -54,4 +56,34 @@ test('queued work survives storage and offline failures are recognisable', {skip
   assert.equal(isOfflineError({status: 500}), false);
   assert.equal(isOfflineError(new Error('boom')), false);
   assert.equal(isOfflineError(null), false);
+});
+
+test('edits coalesce per row, merge into queued creates and lose to deletes', {skip}, async () => {
+  const {enqueue, enqueueUpdate, updateId} = await import('../src/outbox.ts');
+  const edit = (targetId, body, day) => ({id: 'x', kind: 'task', op: 'update', targetId, body, day, at: 10});
+
+  // two edits to the same row replace each other instead of piling up
+  const once = enqueueUpdate([], edit(7, {title: 'First'}));
+  const twice = enqueueUpdate(once, edit(7, {title: 'Second'}));
+  assert.equal(twice.length, 1);
+  assert.deepEqual(twice[0].body, {title: 'Second'});
+  assert.equal(twice[0].id, updateId('task', 7));
+
+  // a habit day gets its own slot
+  const habitA = enqueueUpdate([], {id: 'a', kind: 'habit', op: 'update', targetId: 4, body: {done: true}, day: '2026-12-10', at: 1});
+  const habitB = enqueueUpdate(habitA, {id: 'b', kind: 'habit', op: 'update', targetId: 4, body: {done: false}, day: '2026-12-09', at: 2});
+  assert.equal(habitB.length, 2, 'different days stay separate');
+
+  // a pending delete wins over an edit
+  const deleting = enqueue([], {id: 'delete-task-7', kind: 'task', op: 'delete', targetId: 7, at: 1});
+  assert.deepEqual(enqueueUpdate(deleting, edit(7, {title: 'Late'})), deleting);
+
+  // editing a row that only exists as a queued create folds into that create
+  const created = enqueue([], {id: 'create-task-5', kind: 'task', op: 'create', body: {title: 'Temp'}, targetId: -5, at: 5});
+  const merged = enqueueUpdate(created, edit(-5, {title: 'Temp edited'}));
+  assert.equal(merged.length, 1, 'no extra operation for a temp row');
+  assert.deepEqual(merged[0].body, {title: 'Temp edited'});
+
+  // an edit for an unknown temp row is simply ignored
+  assert.deepEqual(enqueueUpdate([], edit(-9, {title: 'Ghost'})), []);
 });

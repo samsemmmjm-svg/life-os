@@ -50,6 +50,7 @@ export const ar = {
   'crash.clearCache': 'امسح النسخة المحفوظة وأعد التحميل',
   'offline.back': 'عاد الاتصال.',
   'offline.queued': 'حُفظت دون اتصال وستُرسل تلقائيًا.',
+  'offline.queuedEdit': 'حُفظ التعديل محليًا، وسيُرسل عند عودة الاتصال.',
   'offline.synced': 'أُرسل {count} عنصرًا معلّقًا.',
   'offline.dropped': 'تعذّر إرسال عنصر معلّق فحُذف من الطابور.',
   'offline.pendingBadge': 'بانتظار الاتصال',

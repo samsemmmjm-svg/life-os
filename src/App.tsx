@@ -23,7 +23,8 @@ import {EveningReview} from './EveningReview';
 import {Stats} from './Stats';
 import {changedSince, readVisit, shouldSummarize, writeVisit} from './visit';
 import {hideKey, pendingKey, showKey, undoWindow, visibleData, type UndoEntity} from './undo';
-import {dequeue, enqueue, isOfflineError, readOutbox, writeOutbox, type OutboxKind, type OutboxOp} from './outbox';
+import {dequeue, enqueue, enqueueUpdate, isOfflineError, readOutbox, updateId, writeOutbox, type OutboxKind, type OutboxOp} from './outbox';
+import {editedNote, editedTask, toggledTask, trackedHabit} from './offlineEdits';
 import {clearSnapshot, readSnapshot, snapshotFor, snapshotIsOld, writeSnapshot} from './snapshot';
 
 type Page = 'home' | 'tasks' | 'notes' | 'habits' | 'focus' | 'stats';
@@ -252,7 +253,7 @@ export default function App() {
   const queueCreate = (kind: OutboxKind, input: TaskInput | NoteInput): Task | Note => {
     const at = Date.now();
     const stamp = new Date(at).toISOString();
-    setOutbox((rows) => writeOutbox(enqueue(rows, {id: `create-${kind}-${at}`, kind, op: 'create', body: {...input}, at})));
+    setOutbox((rows) => writeOutbox(enqueue(rows, {id: `create-${kind}-${at}`, kind, op: 'create', body: {...input}, targetId: -at, at})));
     if (kind === 'task') {
       const taskInput = input as TaskInput;
       const row: Task = {...taskInput, id: -at, createdAt: stamp, updatedAt: stamp, completedDate: taskInput.status === 'done' ? date : null};
@@ -266,7 +267,18 @@ export default function App() {
     return row;
   };
 
-  /** Replays queued creates/deletes once the server answers again. */
+  /** G1: an edit is applied locally at once and replayed when the server answers. */
+  const queueEdit = (kind: OutboxKind, targetId: number, body: Record<string, unknown>, day?: string) => {
+    const op: OutboxOp = {id: updateId(kind, targetId, day), kind, op: 'update', targetId, body, day, at: Date.now()};
+    const next = enqueueUpdate(outbox, op);
+    setOutbox(writeOutbox(next));
+    // A queued create absorbs the edit; an unknown temporary row has nowhere to go.
+    const kept = next.some((item) => (item.op === 'update' && item.kind === kind && item.targetId === targetId && item.day === day)
+      || (item.op === 'create' && item.targetId === targetId));
+    if (kept) notify('success', t('offline.queuedEdit'));
+  };
+
+  /** Replays queued creates, edits and deletes once the server answers again. */
   const flushOutbox = useCallback(async () => {
     if (syncing.current) return;
     const queued = readOutbox();
@@ -284,6 +296,17 @@ export default function App() {
           mutate((before) => op.kind === 'task'
             ? {...before, tasks: putRow(before.tasks.filter((item) => item.id !== tempId), row as Task)}
             : {...before, notes: putRow(before.notes.filter((item) => item.id !== tempId), row as Note)});
+        } else if (op.op === 'update' && op.targetId !== undefined) {
+          if (op.kind === 'habit') {
+            if (op.day) await api<Habit>(listFor(`/habits/${op.targetId}/completions/${op.day}`, date), 'PUT', {done: Boolean(op.body?.done)});
+            else await api<Habit>(listFor(`/habits/${op.targetId}`, date), 'PATCH', op.body ?? {});
+          } else if (op.kind === 'task') {
+            const row = await api<Task>(`/tasks/${op.targetId}`, 'PATCH', {...op.body, date});
+            mutate((before) => ({...before, tasks: putRow(before.tasks, row)}));
+          } else {
+            const note = await api<Note>(`/notes/${op.targetId}`, 'PATCH', op.body ?? {});
+            mutate((before) => ({...before, notes: putRow(before.notes, note)}));
+          }
         } else if (op.targetId !== undefined) {
           await api(op.kind === 'task' ? `/tasks/${op.targetId}` : `/notes/${op.targetId}`, 'DELETE');
           mutate((before) => op.kind === 'task'
@@ -313,7 +336,11 @@ export default function App() {
       notify('success', t('offline.synced', {count: numeral(sent, locale)}));
       reload();
     }
-    if (dropped) notify('error', t('offline.dropped'));
+    if (dropped) {
+      notify('error', t('offline.dropped'));
+      // A dropped edit means the local row no longer matches the server.
+      if (!sent) reload();
+    }
     syncing.current = false;
   }, [date, handleApiError, locale, mutate, notify, reload, t]);
 
@@ -518,9 +545,14 @@ export default function App() {
 
   const syncTask = (task: Task) => {mutate((before) => ({...before, tasks: putRow(before.tasks, task)})); return task;};
   const toggleTask = async (task: Task) => {
+    const next = task.status === 'done' ? (task.dueDate && task.dueDate > date ? 'upcoming' : 'today') : 'done';
     try {
-      return syncTask(await api<Task>(`/tasks/${task.id}`, 'PATCH', {status: task.status === 'done' ? (task.dueDate && task.dueDate > date ? 'upcoming' : 'today') : 'done', date}));
+      return syncTask(await api<Task>(`/tasks/${task.id}`, 'PATCH', {status: next, date}));
     } catch (error) {
+      if (isOfflineError(error)) {
+        queueEdit('task', task.id, {status: next, date});
+        return syncTask(toggledTask(task, next, date));
+      }
       if (handleApiError(error)) throw error;
       throw error;
     }
@@ -532,6 +564,13 @@ export default function App() {
         try {
           return syncTask(await api<Task>(`/tasks/${id}`, 'PATCH', {...input, date}));
         } catch (error) {
+          if (isOfflineError(error)) {
+            const local = data?.tasks.find((item) => item.id === id);
+            if (local) {
+              queueEdit('task', id, {...input, date});
+              return syncTask(editedTask(local, input, date));
+            }
+          }
           handleApiError(error);
           throw error;
         }
@@ -556,6 +595,15 @@ export default function App() {
           mutate((before) => ({...before, notes: putRow(before.notes, note)}));
           return note;
         } catch (error) {
+          if (isOfflineError(error)) {
+            const local = data?.notes.find((item) => item.id === id);
+            if (local) {
+              queueEdit('note', id, input);
+              const optimistic = editedNote(local, input);
+              mutate((before) => ({...before, notes: putRow(before.notes, optimistic)}));
+              return optimistic;
+            }
+          }
           handleApiError(error);
           throw error;
         }
@@ -579,6 +627,13 @@ export default function App() {
     try {
       return syncHabit(await api<Habit>(listFor(`/habits/${id}/completions/${checkDate}`, date), 'PUT', {done}));
     } catch (error) {
+      if (isOfflineError(error)) {
+        const local = data?.habits.find((item) => item.id === id);
+        if (local) {
+          queueEdit('habit', id, {done}, checkDate);
+          return syncHabit(trackedHabit(local, checkDate, done, date));
+        }
+      }
       handleApiError(error);
       throw error;
     }
@@ -589,6 +644,13 @@ export default function App() {
       try {
         return syncHabit(await api<Habit>(listFor(id ? `/habits/${id}` : '/habits', date), id ? 'PATCH' : 'POST', input));
       } catch (error) {
+        if (id && isOfflineError(error)) {
+          const local = data?.habits.find((item) => item.id === id);
+          if (local) {
+            queueEdit('habit', id, input);
+            return syncHabit({...local, ...input});
+          }
+        }
         handleApiError(error);
         throw error;
       }
