@@ -1,5 +1,5 @@
 // كل الملفات محلية: القشرة تُحفظ مرة واحدة، والتطبيق يعمل بلا شبكة بعدها.
-const CACHE = 'wirdi-v7';
+const CACHE = 'wirdi-v8';
 const SHELL = ['./', './index.html', './app.webmanifest', './icon.svg', './src/style.css', './src/app.mjs', './src/plan.mjs', './src/store.mjs', './src/session.mjs', './src/calendar.mjs'];
 
 self.addEventListener('install', (event) => {
@@ -19,6 +19,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const {request} = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
+  // صفحة الإعلان والملفات الكبيرة: لا تُخزَّن، فالتحديث يصل فورًا ولا يثقل الجهاز.
+  if (location.pathname && new URL(request.url).pathname.includes('/promo/')) return;
   event.respondWith(
     caches.match(request).then((hit) => {
       const fresh = fetch(request).then((response) => {
