@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MAX_REVIEWS, PAGES, REVIEW_GAPS, addDays, complete, daysBetween, dueReviews, emptyState,
-  isDay, juzOf, nextNewPages, streak, summary, todayPlan,
+  dayUnit, daysLabel, isDay, nextNewPages, pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
 } from '../src/plan.mjs';
 
 const plan = (overrides = {}) => emptyState({startPage: 1, pagesPerDay: 2, startDate: '2026-12-01', ...overrides});
@@ -18,12 +18,19 @@ test('dates are real dates, and adding days survives months and years', () => {
   assert.equal(daysBetween('2026-12-01', '2026-12-10'), 9);
 });
 
-test('pages map to their juz, and the mushaf has 604 of them', () => {
+test('the plan knows the mushaf has 604 pages', () => {
   assert.equal(PAGES, 604);
-  assert.equal(juzOf(1), 1);
-  assert.equal(juzOf(20), 1);
-  assert.equal(juzOf(21), 2);
-  assert.equal(juzOf(604), 30);
+  assert.deepEqual(nextNewPages(plan({pagesPerDay: 5, startPage: 602})), [602, 603, 604], 'nothing is invented past the last page');
+});
+
+test('a review ticked twice in one day only moves forward once', () => {
+  let state = complete(plan({pagesPerDay: 1}), {newPages: [1]}, '2026-12-01');
+  const due = state.reviews[1].due;
+  state = complete(state, {reviewPages: [1]}, due);
+  const afterOne = state.reviews[1].due;
+  state = complete(state, {reviewPages: [1]}, due);
+  assert.equal(state.reviews[1].due, afterOne, 'a double tap cannot push the next review further away');
+  assert.equal(state.reviews[1].reps, 1);
 });
 
 test('new pages follow the direction and never leave the mushaf', () => {
@@ -87,6 +94,19 @@ test('a growing backlog pauses new memorisation, and the day stays possible', ()
   assert.equal(plan1.backlog, 2);
 });
 
+test('finishing today early does not start tomorrows portion tonight', () => {
+  const state = complete(plan({pagesPerDay: 2}), {newPages: [1, 2]}, '2026-12-10');
+  const sameDay = todayPlan(state, '2026-12-10');
+  assert.deepEqual(sameDay.newPages, [], 'the daily portion is spent');
+  const tomorrow = todayPlan(state, '2026-12-11');
+  assert.deepEqual(tomorrow.newPages, [3, 4], 'and it opens again the next day');
+});
+
+test('a half-finished portion offers exactly what is left', () => {
+  const state = complete(plan({pagesPerDay: 3}), {newPages: [1]}, '2026-12-10');
+  assert.deepEqual(todayPlan(state, '2026-12-10').newPages, [2, 3]);
+});
+
 test('the streak counts consecutive days of work, not consecutive visits', () => {
   let state = plan({pagesPerDay: 1});
   state = complete(state, {newPages: [1]}, '2026-12-01');
@@ -122,4 +142,19 @@ test('marking the same day twice does not double-count it', () => {
   assert.equal(state.memorized[1], '2026-12-10');
   assert.deepEqual(state.log['2026-12-10'].new, [1, 2]);
   assert.equal(Object.keys(state.memorized).length, 2);
+});
+
+test('plural helpers follow Arabic grammar instead of gluing numbers to nouns', () => {
+  assert.equal(pagesLabel(1), 'صفحة واحدة');
+  assert.equal(pagesLabel(2), 'صفحتان');
+  assert.equal(pagesLabel(5), '5 صفحات');
+  assert.equal(pagesLabel(14), '14 صفحة');
+  assert.equal(daysLabel(0), '٠ يوم');
+  assert.equal(daysLabel(2), 'يومان');
+  assert.equal(daysLabel(3), '3 أيام');
+  assert.equal(daysLabel(30), '30 يومًا');
+  assert.equal(pagesVerbLabel(2), 'صفحتين', 'after a verb the dual takes the accusative');
+  assert.equal(pagesVerbLabel(5), '5 صفحات');
+  assert.equal(reviewsLabel(1), 'مراجعة واحدة');
+  assert.equal(reviewsLabel(2), 'مراجعتان');
 });

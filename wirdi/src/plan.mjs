@@ -7,7 +7,6 @@
  */
 
 export const PAGES = 604; // مصحف المدينة
-export const PAGES_PER_JUZ = 20;
 export const REVIEW_GAPS = [1, 3, 7, 14, 30, 60];
 export const REPEAT_GAP = 60; // بعد آخر مرحلة: كل شهرين، دائمًا
 export const MAX_REVIEWS = 12; // سقف المراجعة في اليوم الواحد
@@ -40,7 +39,6 @@ export function daysBetween(from, to) {
 }
 
 export const inRange = (page) => Number.isInteger(page) && page >= 1 && page <= PAGES;
-export const juzOf = (page) => Math.min(30, Math.max(1, Math.ceil(page / PAGES_PER_JUZ)));
 
 export function emptyState({startPage = 1, pagesPerDay = 1, direction = 'forward', startDate}) {
   return {
@@ -81,8 +79,12 @@ export function dueReviews(state, today) {
 export function todayPlan(state, today) {
   const due = dueReviews(state, today);
   const paused = due.length > MAX_REVIEWS;
+  // A portion is a portion: what was already introduced today counts, so finishing
+  // early does not quietly start tomorrow's pages tonight.
+  const introduced = state.log[today]?.new.length ?? 0;
+  const allowance = Math.max(0, state.pagesPerDay - introduced);
   return {
-    newPages: paused ? [] : nextNewPages(state),
+    newPages: paused ? [] : nextNewPages(state).slice(0, allowance),
     reviewPages: due.slice(0, MAX_REVIEWS),
     backlog: Math.max(0, due.length - MAX_REVIEWS),
     due: due.length,
@@ -101,9 +103,10 @@ export function complete(state, {newPages = [], reviewPages = []}, today) {
     next.reviews[page] = {due: addDays(today, REVIEW_GAPS[0]), reps: 0};
     next.cursor = state.direction === 'backward' ? Math.min(next.cursor, page - 1) : Math.max(next.cursor, page + 1);
   }
+  const reviewedToday = new Set(next.log[today]?.review ?? []);
   for (const page of reviewPages) {
     const review = next.reviews[page];
-    if (!review) continue;
+    if (!review || reviewedToday.has(page)) continue;
     const reps = review.reps + 1;
     next.reviews[page] = {reps, due: addDays(today, REVIEW_GAPS[reps] ?? REPEAT_GAP)};
   }
@@ -143,4 +146,49 @@ export function summary(state, today) {
     daysLeft: state.pagesPerDay > 0 ? Math.ceil((PAGES - memorized) / state.pagesPerDay) : 0,
     streak: streak(state, today),
   };
+}
+
+/* ── صياغة الأعداد بالعربية ───────────────────────────────────
+ * العربية لا تقول «٢ صفحة» ولا «٠ أيام»: للمثنى صيغة، وللجمع صيغتان.
+ * القواعد هنا حتى لا تتكرر في كل شاشة برأي مختلف.
+ */
+export function pagesLabel(count) {
+  if (count <= 0) return 'لا صفحات';
+  if (count === 1) return 'صفحة واحدة';
+  if (count === 2) return 'صفحتان';
+  if (count <= 10) return `${count} صفحات`;
+  return `${count} صفحة`;
+}
+
+export function daysLabel(count) {
+  if (count <= 0) return '٠ يوم';
+  if (count === 1) return 'يوم واحد';
+  if (count === 2) return 'يومان';
+  if (count <= 10) return `${count} أيام`;
+  return `${count} يومًا`;
+}
+
+/** كلمة الوحدة وحدها، للأرقام الكبيرة المعروضة منفصلة. */
+export function dayUnit(count) {
+  if (count === 1) return 'يوم';
+  if (count === 2) return 'يومان';
+  if (count <= 10) return 'أيام';
+  return 'يومًا';
+}
+
+export function reviewsLabel(count) {
+  if (count <= 0) return 'لا مراجعات';
+  if (count === 1) return 'مراجعة واحدة';
+  if (count === 2) return 'مراجعتان';
+  if (count <= 10) return `${count} مراجعات`;
+  return `${count} مراجعة`;
+}
+
+/** بعد فعل («أتممتُ …») يحتاج المثنى النصب: صفحتين لا صفحتان. */
+export function pagesVerbLabel(count) {
+  if (count <= 0) return 'لا صفحات';
+  if (count === 1) return 'صفحة واحدة';
+  if (count === 2) return 'صفحتين';
+  if (count <= 10) return `${count} صفحات`;
+  return `${count} صفحة`;
 }

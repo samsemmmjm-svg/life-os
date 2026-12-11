@@ -1,5 +1,5 @@
 // كل الملفات محلية: القشرة تُحفظ مرة واحدة، والتطبيق يعمل بلا شبكة بعدها.
-const CACHE = 'wirdi-v1';
+const CACHE = 'wirdi-v2';
 const SHELL = ['./', './index.html', './app.webmanifest', './icon.svg', './src/style.css', './src/app.mjs', './src/plan.mjs', './src/store.mjs'];
 
 self.addEventListener('install', (event) => {
@@ -14,14 +14,25 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// نسخة مخزّنة تُعرض فورًا، وتُحدَّث في الخلفية: التحديث يصل بلا انتظار،
+// والشبكة المقطوعة لا تُفرغ الشاشة.
 self.addEventListener('fetch', (event) => {
   const {request} = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
   event.respondWith(
-    caches.match(request).then((hit) => hit ?? fetch(request).then((response) => {
-      const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
-      return response;
-    }).catch(() => caches.match('./index.html'))),
+    caches.match(request).then((hit) => {
+      const fresh = fetch(request).then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      });
+      if (hit) {
+        event.waitUntil(fresh.catch(() => {}));
+        return hit;
+      }
+      return fresh.catch(() => caches.match('./index.html'));
+    }),
   );
 });
