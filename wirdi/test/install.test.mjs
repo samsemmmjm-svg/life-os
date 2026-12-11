@@ -16,6 +16,7 @@ async function boot(userAgent) {
   await import(`../src/app.mjs?install=${Math.random().toString(36).slice(2)}`);
   const doc = dom.window.document;
   const button = (label) => [...doc.querySelectorAll('button')].find((node) => node.textContent.trim() === label);
+  button('أضبط الخطة بنفسي').click();
   button('2').click();
   button('ابدأ الخطة').click();
   return {dom, doc, button, buttons: (selector) => [...doc.querySelectorAll(selector)]};

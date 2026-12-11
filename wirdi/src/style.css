@@ -363,3 +363,9 @@ small { font-size: 0.78rem; }
   color: var(--muted); font-size: 1.5rem; line-height: 1; border-radius: 10px;
 }
 .install-x:hover { color: var(--ink); background: color-mix(in srgb, var(--line) 60%, transparent); }
+
+/* الشاشة الأولى: قرار واحد، واضح */
+.start-block { display: flex; flex-direction: column; gap: 10px; }
+.start-now { width: 100%; padding: 20px; font-size: 1.2rem; }
+.start-hint { text-align: center; color: var(--muted); font-size: 0.8rem; }
+.setup-more { width: 100%; background: transparent; border-color: var(--line); color: var(--ink-soft); }

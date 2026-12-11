@@ -1,5 +1,5 @@
 // كل الملفات محلية: القشرة تُحفظ مرة واحدة، والتطبيق يعمل بلا شبكة بعدها.
-const CACHE = 'wirdi-v5';
+const CACHE = 'wirdi-v6';
 const SHELL = ['./', './index.html', './app.webmanifest', './icon.svg', './src/style.css', './src/app.mjs', './src/plan.mjs', './src/store.mjs', './src/session.mjs', './src/calendar.mjs'];
 
 self.addEventListener('install', (event) => {

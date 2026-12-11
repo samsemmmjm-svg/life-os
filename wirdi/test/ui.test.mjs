@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {JSDOM} from 'jsdom';
 
-async function boot(seed) {
+async function boot(seed, {open = true} = {}) {
   const dom = new JSDOM('<!doctype html><html lang="ar" dir="rtl"><body><div id="app"></div></body></html>', {url: 'http://localhost/'});
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
@@ -17,6 +17,8 @@ async function boot(seed) {
   await import(`../src/app.mjs?boot=${Math.random().toString(36).slice(2)}`);
   const doc = dom.window.document;
   const button = (label) => [...doc.querySelectorAll('button')].find((node) => node.textContent.trim() === label);
+  // الشاشة الأولى صارت قرارًا واحدًا؛ الاختبارات القديمة تفتح التفاصيل صراحةً.
+  if (open) button('أضبط الخطة بنفسي')?.click();
   const buttons = (selector) => [...doc.querySelectorAll(selector)];
   const saved = () => {
     const raw = dom.window.localStorage.getItem('wirdi.v1');
@@ -171,4 +173,29 @@ test('struggling on a page brings it back tomorrow, not in two months', async ()
   tomorrow.setDate(tomorrow.getDate() + 1);
   const key = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
   assert.equal(plan.reviews['1'].due, key, 'but its next review is tomorrow');
+});
+
+
+test('a stranger sees one button, not a form', async () => {
+  const {doc, buttons} = await boot(null, {open: false});
+  assert.equal(doc.querySelector('.start-now').textContent.trim(), 'ابدأ الآن', 'one decision, named plainly');
+  assert.equal(buttons('.chip').length, 0, 'no chips to weigh before the first step');
+  assert.equal(doc.querySelectorAll('input').length, 0, 'and no page number to know');
+});
+
+test('one press starts a plan a beginner can live with', async () => {
+  const {doc, saved} = await boot(null, {open: false});
+  doc.querySelector('.start-now').click();
+  assert.equal(saved().pagesPerDay, 2, 'two pages a day');
+  assert.equal(saved().startPage, 1, 'from the first page');
+  assert.equal(doc.querySelector('h1').textContent, 'وردك اليوم', 'and it goes straight to the day');
+});
+
+test('whoever wants the details asks for them, and the simple way steps aside', async () => {
+  const {doc, buttons} = await boot(null, {open: false});
+  buttons('.setup-more')[0].click();
+  assert.ok(buttons('.chip').length >= 7, 'the choices appear');
+  assert.equal(doc.querySelectorAll('.start-now').length, 0, 'no two primary buttons arguing');
+  buttons('.setup-more')[0].click();
+  assert.equal(buttons('.chip').length, 0, 'and they fold away again');
 });
