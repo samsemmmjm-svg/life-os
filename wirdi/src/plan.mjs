@@ -211,3 +211,14 @@ export function mushafMap(state, today) {
   }
   return cells;
 }
+
+/**
+ * «تعثّرت»: الصفحة تُسجَّل اليوم كما هي، لكن موعدها القادم غدًا لا بعد شهرين.
+ * التبكير هو كل الفرق بين خطة تُشبه صاحبها وخطة عمياء.
+ */
+export function markedStruggle(state, page, today) {
+  const next = structuredClone(state);
+  if (!(page in next.reviews)) return next;
+  next.reviews[page] = {reps: 0, due: addDays(today, 1)};
+  return next;
+}

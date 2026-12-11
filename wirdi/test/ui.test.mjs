@@ -25,6 +25,26 @@ async function boot(seed) {
   return {dom, doc, button, buttons, saved};
 }
 
+/** يمشي جلسة اليوم كما يمشيها إنسان: «تمّت» لكل صفحة، ثم حفظ. */
+function finishesTheDay(button, buttons, results = []) {
+  if (!buttons('.session-card').length) {
+    const start = buttons('.primary').find((node) => node.textContent.includes('ابدأ جلسة اليوم'));
+    assert.ok(start, 'the day starts with a guided session');
+    start.click();
+  }
+  let guard = 0;
+  while (buttons('.session-card').length && guard < 30) {
+    const result = results[guard] ?? 'done';
+    const label = result === 'struggle' ? 'تعثّرت' : 'تمّت';
+    const action = buttons('button').find((node) => node.textContent.trim() === label);
+    assert.ok(action, 'the session offers ' + label);
+    action.click();
+    guard += 1;
+  }
+  assert.ok(guard > 0, 'the session had at least one page');
+  buttons('.primary').find((node) => node.textContent.includes('حفظ وإغلاق')).click();
+}
+
 test('the first screen asks the two questions that matter and starts a plan', async () => {
   const {doc, button, buttons, saved} = await boot();
   assert.equal(doc.querySelector('h1').textContent, 'وِردي');
@@ -47,14 +67,19 @@ test('a page outside the mushaf is refused with a readable reason', async () => 
   assert.match(doc.querySelector('.warn').textContent, /1 و604/);
 });
 
-test('the days pages arrive selected, and one tap finishes them', async () => {
+test('the day is a guided session: one page, two verdicts, then it is saved', async () => {
   const {doc, button, buttons, saved} = await boot();
   button('2').click();
   button('ابدأ الخطة').click();
   assert.equal(buttons('.page-chip.is-on').length, 2, 'both pages start selected');
-  const action = buttons('.primary').find((node) => node.textContent.includes('أتممت'));
+  const action = buttons('.primary').find((node) => node.textContent.includes('ابدأ جلسة اليوم'));
   assert.equal(action.disabled, false);
   action.click();
+  assert.equal(buttons('.session-card').length, 1, 'the session shows one page at a time');
+  assert.ok(button('تمّت') && button('تعثّرت'), 'two verdicts, no form');
+  assert.match(doc.querySelector('.session-count').textContent, /1 من 2/, 'the step is counted');
+
+  finishesTheDay(button, buttons);
   const plan = saved();
   assert.deepEqual(Object.keys(plan.memorized).map(Number), [1, 2]);
   assert.ok(doc.querySelector('.toast'), 'the app confirms what happened');
@@ -64,7 +89,7 @@ test('undo puts the day back the way it was', async () => {
   const {doc, button, buttons, saved} = await boot();
   button('2').click();
   button('ابدأ الخطة').click();
-  buttons('.primary').find((node) => node.textContent.includes('أتممت')).click();
+  finishesTheDay(button, buttons);
   assert.equal(Object.keys(saved().memorized).length, 2);
 
   button('تراجع').click();
@@ -86,7 +111,7 @@ test('the three tabs all render, and progress reflects what was done', async () 
   const {doc, button, buttons} = await boot();
   button('1').click();
   button('ابدأ الخطة').click();
-  buttons('.primary').find((node) => node.textContent.includes('أتممت')).click();
+  finishesTheDay(button, buttons);
 
   button('التقدّم').click();
   const text = doc.body.textContent;
@@ -103,7 +128,7 @@ test('a stored plan is restored on the next visit, not rebuilt from scratch', as
   const first = await boot();
   first.button('2').click();
   first.button('ابدأ الخطة').click();
-  first.buttons('.primary').find((node) => node.textContent.includes('أتممت')).click();
+  finishesTheDay(first.button, first.buttons);
   const raw = first.dom.window.localStorage.getItem('wirdi.v1');
   assert.ok(raw, 'the day was written to storage');
 
@@ -120,17 +145,30 @@ test('Arabic reads correctly: no «2 صفحة» and no zero-day streak badge', a
   const text = doc.body.textContent;
   assert.ok(text.includes('صفحتان'), 'the dual form is used for two pages');
   assert.ok(!/\b2 صفحة\b/.test(text), 'not the broken masculine plural');
-  assert.ok(text.includes('أتممت صفحتين'), 'the action button speaks correct Arabic');
+  assert.ok(text.includes('ابدأ جلسة اليوم'), 'the day starts with one clear action');
 });
 
 test('the progress screen draws all 604 mushaf pages, coloured by state', async () => {
   const {doc, button, buttons} = await boot();
   button('2').click();
   button('ابدأ الخطة').click();
-  buttons('.primary').find((node) => node.textContent.includes('أتممت')).click();
+  finishesTheDay(button, buttons);
   button('التقدّم').click();
   const cells = buttons('.map .cell');
   assert.equal(cells.length, 604, 'every page has a square');
   assert.equal(buttons('.cell.is-done').length, 2, 'two pages were memorised');
   assert.match(cells[0].getAttribute('title'), /صفحة 1/);
+});
+
+test('struggling on a page brings it back tomorrow, not in two months', async () => {
+  const {button, buttons, saved} = await boot();
+  button('1').click();
+  button('ابدأ الخطة').click();
+  finishesTheDay(button, buttons, ['struggle']);
+  const plan = saved();
+  assert.deepEqual(Object.keys(plan.memorized).map(Number), [1], 'the page still counts as memorised today');
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const key = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  assert.equal(plan.reviews['1'].due, key, 'but its next review is tomorrow');
 });
