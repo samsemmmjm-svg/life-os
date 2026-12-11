@@ -26,6 +26,8 @@ let seeded = '';
 let notice = '';
 let resetArmed = false;
 let session = null; // جلسة اليوم: خطوة خطوة، أو لا شيء
+let installPrompt = null; // حدث التثبيت من المتصفح، إن سمح به
+let installHidden = false; // أُخفيت البطاقة هذه الجلسة
 let undo = null; // آخر حالة قبل الإنجاز: زر تراجع واحد يكفي لتشويش إصبع
 let undoUntil = 0;
 
@@ -191,6 +193,68 @@ function setupView() {
   );
 }
 
+/* ── التثبيت: من رابط إلى أيقونة ───────────────────────────────
+ * التطبيق لا يُنزَّل من متجر: يُفتح من رابط، ثم يُثبَّت على الشاشة.
+ * لا أحد يعرف ذلك وحده، فالتطبيق هو من يقوله — مرة واحدة، ويُسكت للأبد.
+ */
+
+const INSTALL_KEY = 'wirdi.install';
+
+const isStandalone = () => {
+  try {
+    if (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) return true;
+  } catch {}
+  return navigator.standalone === true;
+};
+
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent ?? '');
+
+function installDismissed() {
+  try {
+    return localStorage.getItem(INSTALL_KEY) === 'dismissed';
+  } catch {
+    return false;
+  }
+}
+
+function dismissInstall() {
+  try {
+    localStorage.setItem(INSTALL_KEY, 'dismissed');
+  } catch {}
+  installHidden = true;
+  render();
+}
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  render();
+});
+
+function installCard() {
+  if (installHidden || installDismissed() || isStandalone()) return null;
+  const ios = isIOS();
+  if (!installPrompt && !ios) return null;
+  const prompt = installPrompt;
+  return h('section', {class: 'install'},
+    h('button', {type: 'button', class: 'install-x', 'aria-label': 'إخفاء', text: '×', on: {click: dismissInstall}}),
+    h('h2', {class: 'install-title', text: 'وِردي يعمل كتطبيق'}),
+    h('p', {class: 'install-note', text: ios
+      ? 'سفاري: زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية». تصبح له أيقونة، ويعمل بلا إنترنت.'
+      : 'أضفه إلى شاشتك: أيقونة كأي تطبيق، بلا متجر وبلا حساب، ويبقى يعمل بلا إنترنت.'}),
+    prompt
+      ? h('button', {type: 'button', class: 'ghost install-go', text: 'ثبّته على شاشتك', on: {click: async () => {
+        installPrompt = null;
+        installHidden = true;
+        try {
+          await prompt.prompt();
+        } catch {}
+        render();
+      }}})
+      : null,
+  );
+}
+
 function todayView() {
   const plan = todayPlan(state, today());
   const report = summary(state, today());
@@ -267,6 +331,7 @@ function todayView() {
           render();
         }},
       }),
+    installCard(),
     toast(),
   );
 }
