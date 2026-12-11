@@ -369,3 +369,38 @@ small { font-size: 0.78rem; }
 .start-now { width: 100%; padding: 20px; font-size: 1.2rem; }
 .start-hint { text-align: center; color: var(--muted); font-size: 0.8rem; }
 .setup-more { width: 100%; background: transparent; border-color: var(--line); color: var(--ink-soft); }
+
+/* سطر التثبيت في الشاشة الأولى: فوق الطيّة، بلا تمرير */
+.install-mini { display: flex; justify-content: center; }
+.install-link {
+  background: none; border: 0; font: inherit; font-size: 0.86rem; font-weight: 700;
+  color: var(--gold); cursor: pointer; padding: 10px; text-decoration: underline;
+  text-underline-offset: 5px; text-decoration-thickness: 1px;
+}
+.install-mini .install-steps { text-align: start; }
+
+/* سهم نابض: «هناك شيء تحت» — يظهر إن كان، ويختفي إن تحرّك الإصبع أو انقضى وقته */
+.scroll-cue {
+  position: fixed; inset-inline: 0; bottom: calc(14px + env(safe-area-inset-bottom));
+  display: flex; justify-content: center; pointer-events: none; z-index: 4;
+  transition: opacity 0.45s ease;
+}
+.scroll-cue.is-tabs { bottom: calc(80px + env(safe-area-inset-bottom)); }
+.scroll-cue.is-off { opacity: 0; }
+.scroll-cue span {
+  width: 38px; height: 38px; border-radius: 50%;
+  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow);
+  display: grid; place-items: center; animation: cue 1.8s ease-in-out infinite;
+}
+.scroll-cue span::before {
+  content: ''; width: 9px; height: 9px; margin-top: -4px;
+  border-right: 2px solid var(--ink-soft); border-bottom: 2px solid var(--ink-soft);
+  transform: rotate(45deg);
+}
+@keyframes cue {
+  0%, 100% { transform: translateY(0); opacity: 0.8; }
+  50% { transform: translateY(6px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue span { animation: none; }
+}
