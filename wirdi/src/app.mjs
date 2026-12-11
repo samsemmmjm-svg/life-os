@@ -4,8 +4,11 @@
  */
 
 import {
-  PAGES, complete, dayKey, dayUnit, daysLabel, emptyState, mushafMap, pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
+  PAGES, complete, dayKey, dayUnit, daysLabel, emptyState, markedStruggle, mushafMap,
+  pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
 } from './plan.mjs';
+import {calendarFile} from './calendar.mjs';
+import {currentStep, decide, startSession, stepCount, summarize} from './session.mjs';
 import {clear, exportText, importText, load, save} from './store.mjs';
 
 const app = document.querySelector('#app');
@@ -22,6 +25,7 @@ let picked = new Set();
 let seeded = '';
 let notice = '';
 let resetArmed = false;
+let session = null; // جلسة اليوم: خطوة خطوة، أو لا شيء
 let undo = null; // آخر حالة قبل الإنجاز: زر تراجع واحد يكفي لتشويش إصبع
 let undoUntil = 0;
 
@@ -257,16 +261,99 @@ function todayView() {
       : h('button', {
         type: 'button', class: 'primary',
         disabled: chosen === 0,
-        text: chosen ? `أتممت ${pagesVerbLabel(chosen)}` : 'لم تختر شيئًا',
+        text: chosen ? 'ابدأ جلسة اليوم' : 'لم تختر شيئًا',
         on: {click: () => {
-          const newPages = [...chosenNew];
-          const reviewPages = [...chosenReview];
-          notice = 'سُجّل ورد اليوم';
-          commit(complete(state, {newPages, reviewPages}, today()));
+          session = startSession({newPages: chosenNew, reviewPages: chosenReview});
+          render();
         }},
       }),
     toast(),
   );
+}
+
+
+/* ── جلسة اليوم ─────────────────────────────────────────────── */
+
+function sessionView() {
+  const step = currentStep(session);
+  const {index, total} = stepCount(session);
+  const progress = total ? Math.round((index / total) * 100) : 0;
+
+  if (!step) {
+    const report = summarize(session);
+    const finished = report.done.length + report.struggled.length;
+    return h('main', {class: 'screen session'},
+      h('div', {class: 'session-top'},
+        h('div', {},
+          h('p', {class: 'date', text: 'انتهت الجلسة'}),
+          h('h1', {class: 'title', text: finished ? 'أُتِمّ وردك' : 'لم تُنجز شيئًا'}),
+        ),
+      ),
+      h('section', {class: 'session-done'},
+        h('div', {class: 'session-stats'},
+          h('div', {}, h('strong', {text: digits(report.done.length)}), h('small', {text: 'تمّت'})),
+          h('div', {}, h('strong', {text: digits(report.struggled.length)}), h('small', {text: 'تعثّرت'})),
+          h('div', {}, h('strong', {text: digits(report.skipped.length)}), h('small', {text: 'بقيت'})),
+        ),
+        report.struggled.length
+          ? h('p', {class: 'muted small', text: 'ما تعثّرت فيه يعود غدًا — لا بعد شهرين.'})
+          : h('p', {class: 'muted small', text: 'ما تمّ اليوم يعود للمراجعة في موعده.'}),
+      ),
+      h('button', {type: 'button', class: 'primary', text: 'حفظ وإغلاق', on: {click: commitSession}}),
+    );
+  }
+
+  return h('main', {class: 'screen session'},
+    h('div', {class: 'session-top'},
+      h('div', {},
+        h('p', {class: 'date', text: 'جلسة اليوم'}),
+        h('p', {class: 'session-count'},
+          h('bdi', {text: digits(index + 1)}), ' من ', h('bdi', {text: digits(total)}),
+        ),
+      ),
+      h('button', {type: 'button', class: 'session-close', text: 'إغلاق', on: {click: commitSession}}),
+    ),
+    h('div', {class: 'bar'}, h('i', {style: `width:${progress}%`})),
+    h('section', {class: 'session-card'},
+      h('span', {class: 'session-page', text: digits(step.page)}),
+      h('span', {class: 'session-kind', text: step.kind === 'review' ? 'صفحة مراجعة' : 'صفحة جديدة'}),
+    ),
+    h('div', {class: 'session-actions'},
+      h('button', {type: 'button', class: 'primary', text: 'تمّت', on: {click: () => {
+        session = decide(session, 'done');
+        render();
+      }}}),
+      h('button', {type: 'button', class: 'ghost', text: 'تعثّرت', on: {click: () => {
+        session = decide(session, 'struggle');
+        render();
+      }}}),
+    ),
+  );
+}
+
+function commitSession() {
+  const report = summarize(session);
+  if (!report.done.length && !report.struggled.length) {
+    session = null;
+    render();
+    return;
+  }
+  const split = (steps) => ({
+    newPages: steps.filter((step) => step.kind === 'new').map((step) => step.page),
+    reviewPages: steps.filter((step) => step.kind === 'review').map((step) => step.page),
+  });
+  const done = split(report.done);
+  const struggled = split(report.struggled);
+  let next = state;
+  if (done.newPages.length || done.reviewPages.length) next = complete(next, done, today());
+  if (struggled.newPages.length || struggled.reviewPages.length) {
+    next = complete(next, struggled, today());
+    for (const page of [...struggled.newPages, ...struggled.reviewPages]) next = markedStruggle(next, page, today());
+  }
+  const count = report.done.length + report.struggled.length;
+  notice = count ? `انتهت الجلسة · ${pagesLabel(count)}` : 'لم تُسجَّل صفحة';
+  session = null;
+  commit(next);
 }
 
 function progressView() {
@@ -348,6 +435,19 @@ function progressView() {
   );
 }
 
+
+function downloadCalendar() {
+  const file = calendarFile({startDay: today(), hour: 20, count: 90, url: location.origin + location.pathname});
+  const blob = new Blob([file], {type: 'text/calendar;charset=utf-8'});
+  const link = h('a', {href: URL.createObjectURL(blob), download: 'wirdi-reminder.ics'});
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  notice = 'نُزّل ملف التقويم — افتحه ليضيف التذكير اليومي.';
+  render();
+}
+
 function settingsView() {
   const change = (patch) => commit({...state, ...patch}, {keepUndo: true});
   const download = () => {
@@ -375,6 +475,11 @@ function settingsView() {
           on: {click: () => change({direction: value})},
         })),
       ),
+    ),
+    h('section', {class: 'card'},
+      h('h2', {text: 'تذكير يومي'}),
+      h('p', {class: 'muted small', text: 'ملف تقويم تضيفه إلى جوالك، فينبّهك النظام كل يوم في الثامنة مساءً — بلا إشعارات ولا خادم.'}),
+      h('button', {type: 'button', class: 'ghost', text: 'أضف إلى تقويمك', on: {click: downloadCalendar}}),
     ),
     h('section', {class: 'card'},
       h('h2', {text: 'نسختك الاحتياطية'}),
@@ -446,6 +551,10 @@ function tabBar() {
 function render() {
   if (!state) {
     app.replaceChildren(setupView());
+    return;
+  }
+  if (session) {
+    app.replaceChildren(sessionView());
     return;
   }
   app.replaceChildren(
