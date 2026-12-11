@@ -122,3 +122,15 @@ test('Arabic reads correctly: no «2 صفحة» and no zero-day streak badge', a
   assert.ok(!/\b2 صفحة\b/.test(text), 'not the broken masculine plural');
   assert.ok(text.includes('أتممت صفحتين'), 'the action button speaks correct Arabic');
 });
+
+test('the progress screen draws all 604 mushaf pages, coloured by state', async () => {
+  const {doc, button, buttons} = await boot();
+  button('2').click();
+  button('ابدأ الخطة').click();
+  buttons('.primary').find((node) => node.textContent.includes('أتممت')).click();
+  button('التقدّم').click();
+  const cells = buttons('.map .cell');
+  assert.equal(cells.length, 604, 'every page has a square');
+  assert.equal(buttons('.cell.is-done').length, 2, 'two pages were memorised');
+  assert.match(cells[0].getAttribute('title'), /صفحة 1/);
+});

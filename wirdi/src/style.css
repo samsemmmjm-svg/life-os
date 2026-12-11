@@ -288,3 +288,26 @@ small { font-size: 0.78rem; }
   .page-chip { min-width: 56px; min-height: 60px; }
   .heat { height: 88px; }
 }
+
+/* ── خريطة المصحف ─────────────────────────────────────── */
+.map {
+  display: grid; grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 3px; direction: rtl; margin-top: 4px;
+}
+.cell {
+  aspect-ratio: 1; border-radius: 2.5px; background: color-mix(in srgb, var(--line) 70%, var(--paper));
+  display: block; transition: background 0.2s ease;
+}
+.cell.is-done { background: var(--brand); }
+.cell.is-today { background: color-mix(in srgb, var(--brand) 55%, #3f8a76); }
+.cell.is-due { background: color-mix(in srgb, var(--gold) 72%, #e4c15a); }
+.map-key {
+  display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px;
+  font-size: 0.68rem; color: var(--muted);
+}
+.map-key span { display: inline-flex; align-items: center; gap: 5px; }
+.key { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.key.is-done { background: var(--brand); }
+.key.is-today { background: color-mix(in srgb, var(--brand) 55%, #3f8a76); }
+.key.is-due { background: color-mix(in srgb, var(--gold) 72%, #e4c15a); }
+.key.is-todo { background: color-mix(in srgb, var(--line) 70%, var(--paper)); }
