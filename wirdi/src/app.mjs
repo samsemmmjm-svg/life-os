@@ -28,6 +28,7 @@ let resetArmed = false;
 let session = null; // جلسة اليوم: خطوة خطوة، أو لا شيء
 let installPrompt = null; // حدث التثبيت من المتصفح، إن سمح به
 let installHidden = false; // أُخفيت البطاقة هذه الجلسة
+let installStepsOpen = false; // الزائر ضغط «حمّل» فطُلب منه الشرح
 let undo = null; // آخر حالة قبل الإنجاز: زر تراجع واحد يكفي لتشويش إصبع
 let undoUntil = 0;
 
@@ -190,6 +191,7 @@ function setupView() {
     ),
     h('button', {type: 'button', class: 'primary', text: 'ابدأ الخطة', on: {click: start}}),
     h('p', {class: 'foot', text: 'كل شيء محفوظ في جهازك. لا حساب ولا إعلانات ولا إرسال.'}),
+    installCard(),
   );
 }
 
@@ -231,27 +233,38 @@ window.addEventListener('beforeinstallprompt', (event) => {
   render();
 });
 
+function installSteps() {
+  if (isIOS()) {
+    return 'زر المشاركة في سفاري (المربّع الذي يخرج منه سهم)، ثم «إضافة إلى الشاشة الرئيسية»، ثم «إضافة».';
+  }
+  if (/android/i.test(navigator.userAgent ?? '')) {
+    return 'من قائمة كروم (⋮) اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+  }
+  return 'من شريط العنوان: أيقونة التثبيت، أو من قائمة المتصفح: «تثبيت هذا الموقع» على حاسوبك.';
+}
+
 function installCard() {
   if (installHidden || installDismissed() || isStandalone()) return null;
-  const ios = isIOS();
-  if (!installPrompt && !ios) return null;
   const prompt = installPrompt;
+  const install = async () => {
+    if (prompt) {
+      installPrompt = null;
+      installHidden = true;
+      try {
+        await prompt.prompt();
+      } catch {}
+      render();
+      return;
+    }
+    installStepsOpen = true;
+    render();
+  };
   return h('section', {class: 'install'},
     h('button', {type: 'button', class: 'install-x', 'aria-label': 'إخفاء', text: '×', on: {click: dismissInstall}}),
     h('h2', {class: 'install-title', text: 'وِردي يعمل كتطبيق'}),
-    h('p', {class: 'install-note', text: ios
-      ? 'سفاري: زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية». تصبح له أيقونة، ويعمل بلا إنترنت.'
-      : 'أضفه إلى شاشتك: أيقونة كأي تطبيق، بلا متجر وبلا حساب، ويبقى يعمل بلا إنترنت.'}),
-    prompt
-      ? h('button', {type: 'button', class: 'ghost install-go', text: 'ثبّته على شاشتك', on: {click: async () => {
-        installPrompt = null;
-        installHidden = true;
-        try {
-          await prompt.prompt();
-        } catch {}
-        render();
-      }}})
-      : null,
+    h('p', {class: 'install-note', text: 'مجاني، بلا متجر وبلا حساب — أيقونة على شاشتك تعمل بلا إنترنت.'}),
+    h('button', {type: 'button', class: 'primary install-go', text: 'حمّل التطبيق', on: {click: install}}),
+    installStepsOpen ? h('p', {class: 'install-steps', text: installSteps()}) : null,
   );
 }
 
