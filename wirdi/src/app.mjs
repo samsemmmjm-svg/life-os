@@ -4,7 +4,7 @@
  */
 
 import {
-  PAGES, complete, dayKey, dayUnit, daysLabel, emptyState, pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
+  PAGES, complete, dayKey, dayUnit, daysLabel, emptyState, mushafMap, pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
 } from './plan.mjs';
 import {clear, exportText, importText, load, save} from './store.mjs';
 
@@ -314,6 +314,22 @@ function progressView() {
         h('div', {}, h('strong', {text: digits(report.memorized)}), h('small', {text: 'محفوظة'})),
         h('div', {}, h('strong', {text: digits(report.remaining)}), h('small', {text: 'باقية'})),
         h('div', {}, h('strong', {text: digits(report.daysLeft)}), h('small', {text: 'يوم متوقّع'})),
+      ),
+    ),
+    h('section', {class: 'card'},
+      h('div', {class: 'card-head'},
+        h('h2', {text: 'خريطة المصحف'}),
+        h('span', {class: 'count', text: `${digits(PAGES)} صفحة`}),
+      ),
+      h('div', {class: 'map'}, mushafMap(state, today()).map((cell) => h('b', {
+        class: `cell is-${cell.status}`,
+        title: `صفحة ${digits(cell.page)}`,
+      }))),
+      h('div', {class: 'map-key'},
+        h('span', {}, h('i', {class: 'key is-done'}), 'محفوظة'),
+        h('span', {}, h('i', {class: 'key is-today'}), 'اليوم'),
+        h('span', {}, h('i', {class: 'key is-due'}), 'مستحقّة'),
+        h('span', {}, h('i', {class: 'key is-todo'}), 'لم تبدأ'),
       ),
     ),
     h('section', {class: 'card'},

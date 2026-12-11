@@ -192,3 +192,22 @@ export function pagesVerbLabel(count) {
   if (count <= 10) return `${count} صفحات`;
   return `${count} صفحة`;
 }
+
+/* ── خريطة المصحف ─────────────────────────────────────────────
+ * ٦٠٤ مربّع: كل صفحة في مكانها. الحالة تُحسب هنا حتى تبقى الواجهة عرضًا فقط.
+ */
+export function mushafMap(state, today) {
+  const memorized = new Set(Object.keys(state.memorized).map(Number));
+  const due = new Set(dueReviews(state, today));
+  const plan = todayPlan(state, today);
+  const todayPages = new Set([...plan.newPages, ...plan.reviewPages]);
+  const cells = [];
+  for (let page = 1; page <= PAGES; page += 1) {
+    let status = 'todo';
+    if (memorized.has(page)) status = 'done';
+    if (due.has(page)) status = 'due';
+    if (todayPages.has(page)) status = 'today';
+    cells.push({page, status});
+  }
+  return cells;
+}

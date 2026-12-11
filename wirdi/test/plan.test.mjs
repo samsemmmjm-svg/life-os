@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MAX_REVIEWS, PAGES, REVIEW_GAPS, addDays, complete, daysBetween, dueReviews, emptyState,
-  dayUnit, daysLabel, isDay, nextNewPages, pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
+  dayUnit, daysLabel, isDay, mushafMap, nextNewPages, pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
 } from '../src/plan.mjs';
 
 const plan = (overrides = {}) => emptyState({startPage: 1, pagesPerDay: 2, startDate: '2026-12-01', ...overrides});
@@ -157,4 +157,23 @@ test('plural helpers follow Arabic grammar instead of gluing numbers to nouns', 
   assert.equal(pagesVerbLabel(5), '5 صفحات');
   assert.equal(reviewsLabel(1), 'مراجعة واحدة');
   assert.equal(reviewsLabel(2), 'مراجعتان');
+});
+
+test('the mushaf map marks memorised, today and overdue pages, and nothing else', () => {
+  const base = plan();
+  const after = complete(base, {newPages: [1, 2, 3]}, '2026-12-01');
+
+  const sameDay = mushafMap(after, '2026-12-01');
+  assert.equal(sameDay.length, 604, 'every page of the mushaf is a square');
+  assert.equal(sameDay.filter((cell) => cell.status === 'done').length, 3, 'three pages are green');
+
+  const later = mushafMap(after, '2026-12-09');
+  assert.equal(later.filter((cell) => cell.status === 'today').length, 5,
+    "the day's two new pages plus its three reviews are marked as today's");
+  assert.equal(later.filter((cell) => cell.status === 'todo').length, 599);
+
+  // أكثر من سقف المراجعة اليومي: ما زاد يبقى ظاهرًا كمتأخر لا كأنه غير موجود
+  const heavy = complete(plan(), {newPages: Array.from({length: 20}, (_, i) => i + 1)}, '2026-12-01');
+  const busy = mushafMap(heavy, '2026-12-09');
+  assert.ok(busy.filter((cell) => cell.status === 'due').length > 0, 'overdue pages stay visible');
 });
