@@ -140,56 +140,64 @@ function toast() {
 
 /* ── الشاشات ───────────────────────────────────────────────── */
 
-const setupForm = {page: '', perDay: 1, direction: 'forward', warn: ''};
+const setupForm = {page: '', perDay: 2, direction: 'forward', warn: '', open: false};
 
 function setupView() {
   const form = setupForm;
-  const start = () => {
+  const begin = (page, perDay, direction) => commit(emptyState({
+    startPage: page, pagesPerDay: perDay, direction, startDate: today(),
+  }));
+  const startDetailed = () => {
     const value = Number(form.page);
     if (form.page !== '' && (!Number.isInteger(value) || value < 1 || value > PAGES)) {
       form.warn = `اكتب صفحة بين 1 و${digits(PAGES)}، أو اتركه فارغًا للبداية من الأولى.`;
       render();
       return;
     }
-    commit(emptyState({
-      startPage: form.page === '' ? 1 : value,
-      pagesPerDay: form.perDay,
-      direction: form.direction,
-      startDate: today(),
-    }));
+    begin(form.page === '' ? 1 : value, form.perDay, form.direction);
   };
+  const details = () => h('section', {class: 'card'},
+    h('label', {class: 'field'},
+      h('span', {text: 'من أي صفحة تبدأ؟'}),
+      h('input', {
+        type: 'text', inputmode: 'numeric', placeholder: 'اتركه فارغًا', value: form.page, autocomplete: 'off',
+        on: {input: (event) => {form.page = event.target.value.trim(); form.warn = '';}},
+      }),
+      h('small', {class: 'hint', text: `المصحف ${digits(PAGES)} صفحة · اتركه فارغًا للبداية من الأولى`}),
+    ),
+    h('p', {class: 'field-label', text: 'كم صفحة في اليوم؟'}),
+    h('div', {class: 'chips nums'}, PER_DAY.map((count) => h('button', {
+      type: 'button', class: `chip${count === form.perDay ? ' is-on' : ''}`, text: digits(count),
+      'aria-pressed': String(count === form.perDay),
+      on: {click: () => {form.perDay = count; render();}},
+    }))),
+    h('p', {class: 'field-label', text: 'الاتجاه'}),
+    h('div', {class: 'chips'},
+      [['forward', 'من البداية'], ['backward', 'من النهاية']].map(([value, label]) => h('button', {
+        type: 'button', class: `chip${value === form.direction ? ' is-on' : ''}`, text: label,
+        'aria-pressed': String(value === form.direction),
+        on: {click: () => {form.direction = value; render();}},
+      })),
+    ),
+    form.warn ? h('p', {class: 'warn', text: form.warn}) : null,
+    h('button', {type: 'button', class: 'primary', text: 'ابدأ الخطة', on: {click: startDetailed}}),
+  );
+
   return h('main', {class: 'screen setup'},
     h('div', {class: 'brand'},
       h('img', {class: 'mark', src: 'icon.svg', alt: ''}),
       h('div', {}, h('h1', {text: 'وِردي'}), h('p', {class: 'tagline', text: 'وردك اليوم، ومراجعته'})),
     ),
     h('p', {class: 'lead', text: 'خطة حفظ ومراجعة تُرتّب يومك: كم صفحة جديدة، وما يجب أن تراجعه اليوم.'}),
-    h('section', {class: 'card'},
-      h('label', {class: 'field'},
-        h('span', {text: 'من أي صفحة تبدأ؟'}),
-        h('input', {
-          type: 'text', inputmode: 'numeric', placeholder: 'اتركه فارغًا', value: form.page, autocomplete: 'off',
-          on: {input: (event) => {form.page = event.target.value.trim(); form.warn = '';}},
-        }),
-        h('small', {class: 'hint', text: `المصحف ${digits(PAGES)} صفحة · اتركه فارغًا للبداية من الأولى`}),
+    form.open
+      ? details()
+      : h('div', {class: 'start-block'},
+        h('button', {type: 'button', class: 'primary start-now', text: 'ابدأ الآن', on: {click: () => begin(1, 2, 'forward')}}),
+        h('p', {class: 'start-hint', text: 'صفحتان كل يوم، من الصفحة الأولى. تتغيّر في أي وقت.'}),
       ),
-      h('p', {class: 'field-label', text: 'كم صفحة في اليوم؟'}),
-      h('div', {class: 'chips nums'}, PER_DAY.map((count) => h('button', {
-        type: 'button', class: `chip${count === form.perDay ? ' is-on' : ''}`, text: digits(count),
-        'aria-pressed': String(count === form.perDay),
-        on: {click: () => {form.perDay = count; render();}},
-      }))),
-      h('p', {class: 'field-label', text: 'الاتجاه'}),
-      h('div', {class: 'chips'},
-        [['forward', 'من البداية'], ['backward', 'من النهاية']].map(([value, label]) => h('button', {
-          type: 'button', class: `chip${value === form.direction ? ' is-on' : ''}`, text: label,
-          'aria-pressed': String(value === form.direction),
-          on: {click: () => {form.direction = value; render();}},
-        })),
-      ),
-      form.warn ? h('p', {class: 'warn', text: form.warn}) : null,
-    ),
-    h('button', {type: 'button', class: 'primary', text: 'ابدأ الخطة', on: {click: start}}),
+    h('button', {type: 'button', class: 'ghost setup-more',
+      text: form.open ? 'إخفاء الخيارات' : 'أضبط الخطة بنفسي',
+      on: {click: () => {form.open = !form.open; render();}}}),
     h('p', {class: 'foot', text: 'كل شيء محفوظ في جهازك. لا حساب ولا إعلانات ولا إرسال.'}),
     installCard(),
   );
