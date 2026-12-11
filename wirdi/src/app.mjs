@@ -198,8 +198,8 @@ function setupView() {
     h('button', {type: 'button', class: 'ghost setup-more',
       text: form.open ? 'إخفاء الخيارات' : 'أضبط الخطة بنفسي',
       on: {click: () => {form.open = !form.open; render();}}}),
+    installMini(),
     h('p', {class: 'foot', text: 'كل شيء محفوظ في جهازك. لا حساب ولا إعلانات ولا إرسال.'}),
-    installCard(),
   );
 }
 
@@ -251,10 +251,9 @@ function installSteps() {
   return 'من شريط العنوان: أيقونة التثبيت، أو من قائمة المتصفح: «تثبيت هذا الموقع» على حاسوبك.';
 }
 
-function installCard() {
-  if (installHidden || installDismissed() || isStandalone()) return null;
+function askInstall() {
   const prompt = installPrompt;
-  const install = async () => {
+  return async () => {
     if (prompt) {
       installPrompt = null;
       installHidden = true;
@@ -267,11 +266,25 @@ function installCard() {
     installStepsOpen = true;
     render();
   };
+}
+
+/** سطرٌ صغير في الشاشة الأولى: التثبيت فوق الطيّة، بلا حاجة إلى تمرير. */
+function installMini() {
+  if (installHidden || installDismissed() || isStandalone()) return null;
+  return h('div', {class: 'install-mini'},
+    installStepsOpen
+      ? h('p', {class: 'install-steps', text: installSteps()})
+      : h('button', {type: 'button', class: 'install-link', text: 'أو ثبّته على شاشتك الآن', on: {click: askInstall()}}),
+  );
+}
+
+function installCard() {
+  if (installHidden || installDismissed() || isStandalone()) return null;
   return h('section', {class: 'install'},
     h('button', {type: 'button', class: 'install-x', 'aria-label': 'إخفاء', text: '×', on: {click: dismissInstall}}),
     h('h2', {class: 'install-title', text: 'وِردي يعمل كتطبيق'}),
     h('p', {class: 'install-note', text: 'مجاني، بلا متجر وبلا حساب — أيقونة على شاشتك تعمل بلا إنترنت.'}),
-    h('button', {type: 'button', class: 'primary install-go', text: 'حمّل التطبيق', on: {click: install}}),
+    h('button', {type: 'button', class: 'primary install-go', text: 'حمّل التطبيق', on: {click: askInstall()}}),
     installStepsOpen ? h('p', {class: 'install-steps', text: installSteps()}) : null,
   );
 }
@@ -634,9 +647,31 @@ function tabBar() {
   );
 }
 
+let scrollBound = false;
+
+/** سهم نابض يقول: هناك شيء تحت. يظهر إن كان فعلًا هناك، ويسكت حين يتحرّك الإصبع. */
+function scrollCue(withTabs) {
+  const cue = h('div', {class: `scroll-cue${withTabs ? ' is-tabs' : ''}`, 'aria-hidden': 'true'}, h('span', {}));
+  if (!scrollBound) {
+    scrollBound = true;
+    window.addEventListener('scroll', () => {
+      if (window.scrollY > 24) for (const node of document.querySelectorAll('.scroll-cue')) node.classList.add('is-off');
+    }, {passive: true});
+  }
+  setTimeout(() => {
+    if (!cue.isConnected) return;
+    if (document.documentElement.scrollHeight <= window.innerHeight + 24) {
+      cue.remove();
+      return;
+    }
+    setTimeout(() => cue.classList.add('is-off'), 7000);
+  }, 80);
+  return cue;
+}
+
 function render() {
   if (!state) {
-    app.replaceChildren(setupView());
+    app.replaceChildren(setupView(), scrollCue(false));
     return;
   }
   if (session) {
@@ -645,6 +680,7 @@ function render() {
   }
   app.replaceChildren(
     view === 'today' ? todayView() : view === 'progress' ? progressView() : settingsView(),
+    view === 'today' ? scrollCue(true) : null,
     tabBar(),
   );
 }
