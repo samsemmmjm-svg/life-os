@@ -1,14 +1,16 @@
 /**
  * «وِردي» — واجهة بلا إطار عمل وبلا بناء: نفس الملف يعمل من أي خادم ثابت،
- * وبلا شبكة بعد أول زيارة. المنطق كله في plan.mjs وتخزينه في store.mjs.
+ * وبلا شبكة بعد أول زيارة. الجدولة في plan.mjs والتخزين في store.mjs.
  */
 
-import {PAGES, complete, dayKey, emptyState, juzOf, summary, todayPlan} from './plan.mjs';
+import {
+  PAGES, complete, dayKey, dayUnit, daysLabel, emptyState, pagesLabel, pagesVerbLabel, reviewsLabel, streak, summary, todayPlan,
+} from './plan.mjs';
 import {clear, exportText, importText, load, save} from './store.mjs';
 
 const app = document.querySelector('#app');
 const PER_DAY = [1, 2, 3, 4, 5, 7, 10];
-const tabs = [
+const TABS = [
   {id: 'today', label: 'اليوم'},
   {id: 'progress', label: 'التقدّم'},
   {id: 'settings', label: 'الإعدادات'},
@@ -17,10 +19,14 @@ const tabs = [
 let state = load();
 let view = 'today';
 let picked = new Set();
+let seeded = '';
 let notice = '';
 let resetArmed = false;
+let undo = null; // آخر حالة قبل الإنجاز: زر تراجع واحد يكفي لتشويش إصبع
+let undoUntil = 0;
 
 const today = () => dayKey();
+const digits = (value) => new Intl.NumberFormat('ar-u-nu-latn').format(value);
 
 function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -28,187 +34,306 @@ function h(tag, props = {}, ...children) {
     if (value === undefined || value === null || value === false) continue;
     if (key === 'class') node.className = value;
     else if (key === 'text') node.textContent = value;
-    else if (key === 'on') for (const [event, handler] of Object.entries(value)) node.addEventListener(event, handler);
     else if (key === 'html') node.innerHTML = value;
+    else if (key === 'on') for (const [event, handler] of Object.entries(value)) node.addEventListener(event, handler);
     else node.setAttribute(key, value === true ? '' : String(value));
   }
   for (const child of children.flat()) if (child !== null && child !== undefined && child !== false) node.append(child);
   return node;
 }
 
-const dayName = () => new Intl.DateTimeFormat('ar-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long'}).format(new Date());
-const digits = (value) => new Intl.NumberFormat('ar-u-nu-latn').format(value);
+/**
+ * التاريخ: الهجري أولًا لأن الصفحة القرآنية تُؤرَّخ به، والميلادي تحته.
+ * المتصفح بلا تقويم أم القرى يعطي سنة ميلادية — نكتشف ذلك بدل عرض تاريخ خاطئ.
+ */
+function arabicDate() {
+  const now = new Date();
+  const gregorian = new Intl.DateTimeFormat('ar-u-nu-latn', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  }).format(now);
+  try {
+    const hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-u-nu-latn', {
+      day: 'numeric', month: 'long', year: 'numeric',
+    }).format(now);
+    const year = Number(new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {year: 'numeric'})
+      .format(now).replace(/\D+/g, ''));
+    if (hijri && !hijri.includes('Invalid') && year > 1300 && year < 1600) return {main: hijri, sub: gregorian};
+  } catch {
+    // متصفح بلا تقويم هجري: نكمل بالميلادي وحده
+  }
+  return {main: gregorian, sub: ''};
+}
 
-function commit(next) {
+function monthDay(date) {
+  return new Intl.DateTimeFormat('ar-u-nu-latn', {day: 'numeric'}).format(date);
+}
+
+function commit(next, {keepUndo = false} = {}) {
+  if (!keepUndo && state) {
+    undo = state;
+    undoUntil = Date.now() + 8000;
+  }
   state = next;
   save(state);
   picked = new Set();
+  seeded = '';
   render();
 }
 
-function setup() {
-  const startPage = 1;
-  let page = startPage;
-  let perDay = 1;
-  let direction = 'forward';
-  const start = () => commit(emptyState({startPage: page, pagesPerDay: perDay, direction, startDate: today()}));
-  app.replaceChildren(
-    h('main', {class: 'screen setup'},
-      h('img', {class: 'mark', src: 'icon.svg', alt: ''}),
-      h('h1', {text: 'وِردي'}),
-      h('p', {class: 'lead', text: 'خطة حفظ ومراجعة. بلا حساب، وبلا إنترنت، وبياناتك في جهازك.'}),
-      h('section', {class: 'card'},
-        h('label', {class: 'field'},
-          h('span', {text: 'من أي صفحة تبدأ؟'}),
-          h('input', {
-            type: 'number', min: '1', max: String(PAGES), value: String(page), inputmode: 'numeric',
-            on: {input: (event) => {
-              const value = Number(event.target.value);
-              page = Number.isInteger(value) && value >= 1 && value <= PAGES ? value : page;
-            }},
-          }),
-        ),
-        h('p', {class: 'field-label', text: 'كم صفحة في اليوم؟'}),
-        h('div', {class: 'chips'},
-          PER_DAY.map((count) => h('button', {
-            type: 'button', class: `chip${count === perDay ? ' is-on' : ''}`, text: String(count),
-            'aria-pressed': String(count === perDay),
-            on: {click: () => {perDay = count; setup();}},
-          })),
-        ),
-        h('p', {class: 'field-label', text: 'الاتجاه'}),
-        h('div', {class: 'chips'},
-          [['forward', 'من البداية للنهاية'], ['backward', 'من النهاية للبداية']].map(([value, label]) => h('button', {
-            type: 'button', class: `chip wide${value === direction ? ' is-on' : ''}`, text: label,
-            'aria-pressed': String(value === direction),
-            on: {click: () => {direction = value; setup();}},
-          })),
-        ),
-      ),
-      h('button', {type: 'button', class: 'primary', text: 'ابدأ الخطة', on: {click: start}}),
-      h('p', {class: 'foot', text: 'مصحف المدينة · ٦٠٤ صفحات · الجزء ٢٠ صفحة'}),
-    ),
+/* ── عناصر التصميم ─────────────────────────────────────────── */
+
+const disc = (ratio, size = 132) => {
+  const radius = (size - 14) / 2;
+  const length = 2 * Math.PI * radius;
+  const filled = Math.max(0, Math.min(1, ratio)) * length;
+  const arc = filled > 0.5 ? `
+      <circle cx="${size / 2}" cy="${size / 2}" r="${radius}" class="disc-fill" stroke-width="10"
+        stroke-dasharray="${filled} ${length}" stroke-dashoffset="0" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : '';
+  return h('div', {class: 'disc', html: `
+    <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true">
+      <circle cx="${size / 2}" cy="${size / 2}" r="${radius}" class="disc-track" stroke-width="10"/>${arc}
+    </svg>`});
+};
+
+const chipButton = (label, on) => h('button', {
+  type: 'button', class: `chip${on ? ' is-on' : ''}`, text: label,
+  'aria-pressed': String(Boolean(on)),
+  on: {click: on},
+});
+
+const pageChip = (page) => {
+  const selected = picked.has(page);
+  return h('button', {
+    type: 'button',
+    class: `page-chip${selected ? ' is-on' : ''}`,
+    'aria-pressed': String(selected),
+    'aria-label': `صفحة ${page}${selected ? ' محدَّدة' : ''}`,
+    on: {click: () => {
+      if (picked.has(page)) picked.delete(page); else picked.add(page);
+      render();
+    }},
+  },
+  h('span', {class: 'page-num', text: digits(page)}),
+  h('span', {class: 'page-mark', text: selected ? '✓' : ''}),
   );
+};
+
+function toast() {
+  if (undo && Date.now() < undoUntil) {
+    return h('div', {class: 'toast', role: 'status'},
+      h('span', {text: notice}),
+      h('button', {
+        type: 'button', class: 'toast-action', text: 'تراجع',
+        on: {click: () => {const back = undo; undo = null; if (back) commit(back, {keepUndo: true});}},
+      }),
+    );
+  }
+  return notice ? h('div', {class: 'toast', role: 'status'}, h('span', {text: notice})) : null;
 }
 
-function chipRow(pages, kind) {
-  return h('div', {class: 'chips'},
-    pages.map((page) => {
-      const on = picked.has(page);
-      return h('button', {
-        type: 'button', class: `page-chip${on ? ' is-on' : ''}`,
-        'aria-pressed': String(on), 'aria-label': `صفحة ${page}`,
-        on: {click: () => {
-          if (picked.has(page)) picked.delete(page); else picked.add(page);
-          render();
-        }},
-        onpointerdown: undefined,
-      }, h('span', {class: 'num', text: digits(page)}), h('small', {text: `جزء ${digits(juzOf(page))}`}));
-    }),
+/* ── الشاشات ───────────────────────────────────────────────── */
+
+const setupForm = {page: '', perDay: 1, direction: 'forward', warn: ''};
+
+function setupView() {
+  const form = setupForm;
+  const start = () => {
+    const value = Number(form.page);
+    if (form.page !== '' && (!Number.isInteger(value) || value < 1 || value > PAGES)) {
+      form.warn = `اكتب صفحة بين 1 و${digits(PAGES)}، أو اتركه فارغًا للبداية من الأولى.`;
+      render();
+      return;
+    }
+    commit(emptyState({
+      startPage: form.page === '' ? 1 : value,
+      pagesPerDay: form.perDay,
+      direction: form.direction,
+      startDate: today(),
+    }));
+  };
+  return h('main', {class: 'screen setup'},
+    h('div', {class: 'brand'},
+      h('img', {class: 'mark', src: 'icon.svg', alt: ''}),
+      h('div', {}, h('h1', {text: 'وِردي'}), h('p', {class: 'tagline', text: 'وردك اليوم، ومراجعته'})),
+    ),
+    h('p', {class: 'lead', text: 'خطة حفظ ومراجعة تُرتّب يومك: كم صفحة جديدة، وما يجب أن تراجعه اليوم.'}),
+    h('section', {class: 'card'},
+      h('label', {class: 'field'},
+        h('span', {text: 'من أي صفحة تبدأ؟'}),
+        h('input', {
+          type: 'text', inputmode: 'numeric', placeholder: 'اتركه فارغًا', value: form.page, autocomplete: 'off',
+          on: {input: (event) => {form.page = event.target.value.trim(); form.warn = '';}},
+        }),
+        h('small', {class: 'hint', text: `المصحف ${digits(PAGES)} صفحة · اتركه فارغًا للبداية من الأولى`}),
+      ),
+      h('p', {class: 'field-label', text: 'كم صفحة في اليوم؟'}),
+      h('div', {class: 'chips nums'}, PER_DAY.map((count) => h('button', {
+        type: 'button', class: `chip${count === form.perDay ? ' is-on' : ''}`, text: digits(count),
+        'aria-pressed': String(count === form.perDay),
+        on: {click: () => {form.perDay = count; render();}},
+      }))),
+      h('p', {class: 'field-label', text: 'الاتجاه'}),
+      h('div', {class: 'chips'},
+        [['forward', 'من البداية'], ['backward', 'من النهاية']].map(([value, label]) => h('button', {
+          type: 'button', class: `chip${value === form.direction ? ' is-on' : ''}`, text: label,
+          'aria-pressed': String(value === form.direction),
+          on: {click: () => {form.direction = value; render();}},
+        })),
+      ),
+      form.warn ? h('p', {class: 'warn', text: form.warn}) : null,
+    ),
+    h('button', {type: 'button', class: 'primary', text: 'ابدأ الخطة', on: {click: start}}),
+    h('p', {class: 'foot', text: 'كل شيء محفوظ في جهازك. لا حساب ولا إعلانات ولا إرسال.'}),
   );
 }
 
 function todayView() {
   const plan = todayPlan(state, today());
   const report = summary(state, today());
-  const finished = plan.newPages.length === 0 && plan.reviewPages.length === 0;
-  if (picked.size === 0 && !finished) {
-    // كل شيء محدَّد افتراضيًا: لمسة واحدة تُنهي اليوم، واللمس على صفحة يستثنيها.
-    for (const page of [...plan.newPages, ...plan.reviewPages]) picked.add(page);
+  const day = state.log[today()] ?? {new: [], review: []};
+  const signature = `${today()}|${plan.newPages.join(',')}|${plan.reviewPages.join(',')}`;
+  if (seeded !== signature) {
+    picked = new Set([...plan.newPages, ...plan.reviewPages]);
+    seeded = signature;
   }
   const chosenNew = plan.newPages.filter((page) => picked.has(page));
   const chosenReview = plan.reviewPages.filter((page) => picked.has(page));
-
-  const doneNew = state.log[today()]?.new.length ?? 0;
-  const doneReview = state.log[today()]?.review.length ?? 0;
+  const chosen = chosenNew.length + chosenReview.length;
+  const total = plan.newPages.length + plan.reviewPages.length;
+  const doneToday = day.new.length + day.review.length;
+  const stamp = arabicDate();
 
   return h('main', {class: 'screen'},
     h('header', {class: 'top'},
-      h('div', {},
-        h('h1', {text: 'وِردي'}),
-        h('p', {class: 'muted', text: dayName()}),
+      h('div', {class: 'top-date'},
+        h('p', {class: 'date', text: stamp.main}),
+        stamp.sub ? h('p', {class: 'date is-sub', text: stamp.sub}) : null,
       ),
-      h('div', {class: 'streak', title: 'أيام متتابعة'},
-        h('strong', {text: digits(report.streak)}),
-        h('small', {text: 'متتابع'}),
+      report.streak > 0
+        ? h('div', {class: 'streak', 'aria-label': `سلسلة ${report.streak}`},
+          h('span', {class: 'streak-num', text: digits(report.streak)}),
+          h('span', {class: 'streak-label', text: dayUnit(report.streak)}),
+        )
+        : null,
+    ),
+    h('h1', {class: 'title', text: 'وردك اليوم'}),
+    h('section', {class: 'hero'},
+      disc(total ? doneToday / total : doneToday ? 1 : 0),
+      h('div', {class: 'hero-text'},
+        h('strong', {text: total ? `${digits(doneToday)} من ${digits(total)}` : digits(doneToday)}),
+        h('span', {text: total ? 'أنجزت اليوم' : doneToday ? 'أتممت ورد اليوم' : 'لا ورد اليوم'}),
       ),
     ),
-    notice ? h('p', {class: 'notice', text: notice}) : null,
-    plan.paused
-      ? h('p', {class: 'warn', text: `توقّف الجديد اليوم: عندك ${digits(plan.due)} مراجعة مستحقّة. أنهِ ما تستطيع ثم يعود الجديد.`})
-      : null,
+    plan.paused ? h('p', {class: 'warn', text: `الجديد موقوف اليوم: عندك ${reviewsLabel(plan.due)} مستحقّة. خفّف الحمل، ويعود الجديد غدًا.`}) : null,
     h('section', {class: 'card'},
       h('div', {class: 'card-head'},
         h('h2', {text: 'الجديد'}),
-        h('span', {class: 'count', text: plan.newPages.length ? `${digits(plan.newPages.length)} صفحة` : '—'}),
+        h('span', {class: 'count', text: plan.newPages.length ? pagesLabel(plan.newPages.length) : '—'}),
       ),
       plan.newPages.length
-        ? chipRow(plan.newPages, 'new')
-        : h('p', {class: 'muted small', text: plan.paused ? 'موقوف حتى تُنهي المتأخرات.' : 'لا جديد في هذه الخطة.'}),
+        ? h('div', {class: 'chips pages'}, plan.newPages.map(pageChip))
+        : h('p', {class: 'muted small', text: plan.paused
+          ? 'موقوف حتى تُنهي المتأخرات.'
+          : doneToday ? 'انتهى ورد اليوم. غدًا صفحات جديدة بإذن الله.'
+          : 'لا جديد — خطتك مكتملة أو وصلت نهاية المصحف.'}),
     ),
     h('section', {class: 'card'},
       h('div', {class: 'card-head'},
         h('h2', {text: 'المراجعة'}),
-        h('span', {class: 'count', text: plan.due ? `${digits(plan.due)} مستحقّة` : 'لا شيء مستحقّ'}),
+        h('span', {class: `count${plan.due ? ' is-due' : ''}`, text: plan.due ? `${reviewsLabel(plan.due)} مستحقّة` : 'لا شيء مستحقّ'}),
       ),
       plan.reviewPages.length
-        ? chipRow(plan.reviewPages, 'review')
-        : h('p', {class: 'muted small', text: 'لا مراجعة اليوم. أعطِ نفسك راحة، أو ابدأ الجديد.'}),
-      plan.backlog ? h('p', {class: 'muted small', text: `و${digits(plan.backlog)} مراجعة مؤجّلة للغد.`}) : null,
+        ? h('div', {class: 'chips pages'}, plan.reviewPages.map(pageChip))
+        : h('p', {class: 'muted small', text: 'لا مراجعة اليوم. راحة، أو ابدأ الجديد.'}),
+      plan.backlog ? h('p', {class: 'muted small', text: `و${reviewsLabel(plan.backlog)} مؤجّلة للغد.`}) : null,
     ),
-    finished
-      ? h('p', {class: 'done-card', text: 'أكملت خطتك كلها. ما شاء الله — راجع بانتظام أو ابدأ خطة جديدة من الإعدادات.'})
+    total === 0
+      ? h('section', {class: 'done-card'},
+        h('p', {class: 'done-title', text: doneToday ? 'تمّ ورد اليوم' : 'خطتك مكتملة'}),
+        h('p', {class: 'done-sub', text: doneToday
+          ? `جديد ${digits(day.new.length)} · مراجعة ${digits(day.review.length)}`
+          : 'راجع ما حفظته، أو ابدأ خطة جديدة من الإعدادات.'}),
+      )
       : h('button', {
         type: 'button', class: 'primary',
-        text: chosenNew.length + chosenReview.length ? `أنجزت ${digits(chosenNew.length + chosenReview.length)} صفحة` : 'لم تختر شيئًا',
-        disabled: chosenNew.length + chosenReview.length === 0,
+        disabled: chosen === 0,
+        text: chosen ? `أتممت ${pagesVerbLabel(chosen)}` : 'لم تختر شيئًا',
         on: {click: () => {
-          notice = `تمّ اليوم · جديد ${digits(chosenNew.length)} · مراجعة ${digits(chosenReview.length)}`;
-          commit(complete(state, {newPages: chosenNew, reviewPages: chosenReview}, today()));
+          const newPages = [...chosenNew];
+          const reviewPages = [...chosenReview];
+          notice = 'سُجّل ورد اليوم';
+          commit(complete(state, {newPages, reviewPages}, today()));
         }},
       }),
-    (doneNew || doneReview) ? h('p', {class: 'muted small center', text: `أنجزت اليوم: جديد ${digits(doneNew)} · مراجعة ${digits(doneReview)}`}) : null,
+    toast(),
   );
 }
 
 function progressView() {
   const report = summary(state, today());
   const percent = Math.round((report.memorized / PAGES) * 100);
-  const lastDays = [];
+  const stamp = arabicDate();
+  const days = [];
   for (let offset = 13; offset >= 0; offset -= 1) {
-    const day = new Date();
-    day.setDate(day.getDate() - offset);
-    const key = dayKey(day);
+    const date = new Date();
+    date.setDate(date.getDate() - offset);
+    const key = dayKey(date);
     const entry = state.log[key];
-    const count = entry ? entry.new.length + entry.review.length : 0;
-    lastDays.push({key, count, label: new Intl.DateTimeFormat('ar-u-nu-latn', {day: 'numeric'}).format(day)});
+    days.push({
+      key,
+      count: entry ? entry.new.length + entry.review.length : 0,
+      label: monthDay(date),
+      full: `${new Intl.DateTimeFormat('ar-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long'}).format(date)} · ${pagesLabel(entry ? entry.new.length + entry.review.length : 0)}`,
+    });
   }
-  const strongest = Math.max(1, ...lastDays.map((day) => day.count));
+  const strongest = Math.max(1, ...days.map((day) => day.count));
+
   return h('main', {class: 'screen'},
-    h('header', {class: 'top'}, h('h1', {text: 'التقدّم'}), h('div', {class: 'streak'}, h('strong', {text: `${digits(percent)}٪`}), h('small', {text: 'من المصحف'}))),
+    h('header', {class: 'top'},
+      h('div', {class: 'top-date'},
+        h('p', {class: 'date', text: stamp.main}),
+        stamp.sub ? h('p', {class: 'date is-sub', text: stamp.sub}) : null,
+      ),
+      report.streak > 0
+        ? h('div', {class: 'streak', 'aria-label': `سلسلة ${report.streak}`},
+          h('span', {class: 'streak-num', text: digits(report.streak)}),
+          h('span', {class: 'streak-label', text: dayUnit(report.streak)}),
+        )
+        : null,
+    ),
+    h('h1', {class: 'title', text: 'التقدّم'}),
+    h('section', {class: 'hero'},
+      disc(percent / 100),
+      h('div', {class: 'hero-text'},
+        h('strong', {text: `${digits(percent)}٪`}),
+        h('span', {text: `من المصحف · ${pagesLabel(report.memorized)} محفوظة`}),
+      ),
+    ),
     h('section', {class: 'card'},
-      h('div', {class: 'bar'}, h('span', {style: `width:${percent}%`})),
       h('div', {class: 'grid'},
-        h('div', {}, h('strong', {text: digits(report.memorized)}), h('small', {text: 'صفحة محفوظة'})),
-        h('div', {}, h('strong', {text: digits(report.remaining)}), h('small', {text: 'صفحة باقية'})),
+        h('div', {}, h('strong', {text: digits(report.memorized)}), h('small', {text: 'محفوظة'})),
+        h('div', {}, h('strong', {text: digits(report.remaining)}), h('small', {text: 'باقية'})),
         h('div', {}, h('strong', {text: digits(report.daysLeft)}), h('small', {text: 'يوم متوقّع'})),
       ),
     ),
     h('section', {class: 'card'},
-      h('h2', {text: 'آخر أسبوعين'}),
+      h('div', {class: 'card-head'},
+        h('h2', {text: 'آخر أسبوعين'}),
+        h('span', {class: 'count', text: `سلسلة ${daysLabel(streak(state, today()))}`}),
+      ),
       h('div', {class: 'heat'},
-        lastDays.map((day) => h('div', {class: 'heat-col', title: `${day.key} · ${day.count}`},
+        days.map((day) => h('div', {class: 'heat-col', title: day.full, 'aria-label': day.full},
           h('span', {class: 'heat-bar', style: `height:${Math.round((day.count / strongest) * 100)}%`}),
           h('small', {text: day.label}),
         )),
       ),
     ),
-    h('p', {class: 'muted small center', text: `بدأت من صفحة ${digits(state.startPage)} · ${digits(state.pagesPerDay)} صفحة يوميًا`}),
+    h('p', {class: 'muted small center', text: `بدأت من صفحة ${digits(state.startPage)} · ${pagesLabel(state.pagesPerDay)} يوميًا`}),
   );
 }
 
 function settingsView() {
-  const change = (patch) => commit({...state, ...patch});
+  const change = (patch) => commit({...state, ...patch}, {keepUndo: true});
   const download = () => {
     const blob = new Blob([exportText(state)], {type: 'application/json'});
     const url = URL.createObjectURL(blob);
@@ -219,39 +344,37 @@ function settingsView() {
     URL.revokeObjectURL(url);
   };
   return h('main', {class: 'screen'},
-    h('header', {class: 'top'}, h('h1', {text: 'الإعدادات'})),
+    h('header', {class: 'top'}, h('div', {}, h('p', {class: 'date', text: 'خطتك'}), h('h1', {class: 'title', text: 'الإعدادات'}))),
     h('section', {class: 'card'},
       h('p', {class: 'field-label', text: 'صفحات في اليوم'}),
-      h('div', {class: 'chips'},
-        PER_DAY.map((count) => h('button', {
-          type: 'button', class: `chip${count === state.pagesPerDay ? ' is-on' : ''}`, text: String(count),
-          'aria-pressed': String(count === state.pagesPerDay),
-          on: {click: () => change({pagesPerDay: count})},
-        })),
-      ),
+      h('div', {class: 'chips nums'}, PER_DAY.map((count) => h('button', {
+        type: 'button', class: `chip${count === state.pagesPerDay ? ' is-on' : ''}`, text: digits(count),
+        'aria-pressed': String(count === state.pagesPerDay),
+        on: {click: () => change({pagesPerDay: count})},
+      }))),
       h('p', {class: 'field-label', text: 'الاتجاه'}),
       h('div', {class: 'chips'},
         [['forward', 'من البداية'], ['backward', 'من النهاية']].map(([value, label]) => h('button', {
-          type: 'button', class: `chip wide${state.direction === value ? ' is-on' : ''}`, text: label,
+          type: 'button', class: `chip${state.direction === value ? ' is-on' : ''}`, text: label,
           on: {click: () => change({direction: value})},
         })),
       ),
     ),
     h('section', {class: 'card'},
       h('h2', {text: 'نسختك الاحتياطية'}),
-      h('p', {class: 'muted small', text: 'ملف واحد يحمل خطتك كلها. احفظه في مكان آمن، أو انقله إلى جهاز آخر.'}),
+      h('p', {class: 'muted small', text: 'ملف واحد يحمل خطتك كلها. احفظه، أو انقله إلى جهاز آخر.'}),
       h('div', {class: 'row'},
         h('button', {type: 'button', class: 'ghost', text: 'تنزيل نسخة', on: {click: download}}),
-        h('label', {class: 'ghost file'},
-          'استيراد',
+        h('label', {class: 'ghost file'}, 'استيراد',
           h('input', {
             type: 'file', accept: 'application/json,.json',
             on: {change: async (event) => {
               const file = event.target.files?.[0];
               if (!file) return;
               try {
-                commit(importText(await file.text()));
+                const restored = importText(await file.text());
                 notice = 'استُعيدت خطتك من الملف.';
+                commit(restored, {keepUndo: true});
               } catch (error) {
                 notice = error.message;
                 render();
@@ -272,29 +395,43 @@ function settingsView() {
           if (!resetArmed) {resetArmed = true; render(); return;}
           clear();
           state = null;
-          resetArmed = false;
+          undo = null;
           notice = '';
+          resetArmed = false;
           picked = new Set();
+          seeded = '';
           render();
         }},
       }),
     ),
-    h('p', {class: 'muted small center', text: 'وِردي · بلا حساب · بلا إعلانات · بلا شبكة'}),
+    h('p', {class: 'foot', text: `وِردي · ${digits(PAGES)} صفحة · بلا حساب · بلا إعلانات`}),
   );
 }
 
+const ICONS = {
+  today: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16.5a1.5 1.5 0 0 1-1.5 1.5H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M8 7.5h7M8 11h7"/>',
+  progress: '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/>',
+};
+
 function tabBar() {
   return h('nav', {class: 'tabs'},
-    tabs.map((tab) => h('button', {
-      type: 'button', class: `tab${view === tab.id ? ' is-on' : ''}`, text: tab.label,
+    TABS.map((tab) => h('button', {
+      type: 'button', class: `tab${view === tab.id ? ' is-on' : ''}`,
       'aria-current': view === tab.id ? 'page' : 'false',
-      on: {click: () => {view = tab.id; notice = ''; resetArmed = false; render();}},
-    })),
+      on: {click: () => {view = tab.id; resetArmed = false; notice = ''; render();}},
+    },
+    h('span', {class: 'tab-ico', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[tab.id]}</svg>`}),
+    h('span', {class: 'tab-label', text: tab.label}),
+    )),
   );
 }
 
 function render() {
-  if (!state) return setup();
+  if (!state) {
+    app.replaceChildren(setupView());
+    return;
+  }
   app.replaceChildren(
     view === 'today' ? todayView() : view === 'progress' ? progressView() : settingsView(),
     tabBar(),
