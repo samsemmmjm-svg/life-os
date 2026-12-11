@@ -341,3 +341,21 @@ small { font-size: 0.78rem; }
 .session-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; margin-bottom: 12px; }
 .session-stats strong { font-size: 1.5rem; font-weight: 800; display: block; font-variant-numeric: tabular-nums; }
 .session-stats small { color: var(--muted); font-size: 0.72rem; }
+
+/* التثبيت: بطاقة واحدة، تُقال مرة ثم تصمت */
+.install {
+  position: relative; margin-top: 18px; padding: 16px 18px 18px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--gold) 6%, var(--card));
+  display: flex; flex-direction: column; gap: 8px;
+}
+.install-title { font-size: 0.95rem; font-weight: 800; color: var(--ink); }
+.install-note { font-size: 0.8rem; line-height: 1.7; color: var(--ink-soft); }
+.install-go { align-self: flex-start; margin-top: 4px; }
+.install-x {
+  position: absolute; top: 8px; inset-inline-end: 10px;
+  width: 36px; height: 36px; border: 0; background: none; cursor: pointer;
+  color: var(--muted); font-size: 1.5rem; line-height: 1; border-radius: 10px;
+}
+.install-x:hover { color: var(--ink); background: color-mix(in srgb, var(--line) 60%, transparent); }
