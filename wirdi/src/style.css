@@ -352,7 +352,11 @@ small { font-size: 0.78rem; }
 }
 .install-title { font-size: 0.95rem; font-weight: 800; color: var(--ink); }
 .install-note { font-size: 0.8rem; line-height: 1.7; color: var(--ink-soft); }
-.install-go { align-self: flex-start; margin-top: 4px; }
+.install-go { width: 100%; margin-top: 6px; }
+.install-steps {
+  font-size: 0.8rem; line-height: 1.75; color: var(--ink-soft);
+  border-top: 1px solid var(--line); padding-top: 10px;
+}
 .install-x {
   position: absolute; top: 8px; inset-inline-end: 10px;
   width: 36px; height: 36px; border: 0; background: none; cursor: pointer;

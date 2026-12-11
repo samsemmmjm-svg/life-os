@@ -1,6 +1,6 @@
 /**
- * التثبيت: التطبيق لا يأتي من متجر، فيجب أن يقول للمستخدم كيف يثبّته —
- * مرة واحدة، على قَدْر ما يسمح به جهازه، ثم يصمت إن أخفاه.
+ * التثبيت: التطبيق لا يأتي من متجر، ففيه زرٌّ يسمّى باسمه عند الناس — «حمّل».
+ * إن كان المتصفح يعرض التثبيت نفّذه، وإلا شرح الخطوتين على الجهاز الذي بين يديه.
  */
 
 import assert from 'node:assert/strict';
@@ -24,19 +24,39 @@ async function boot(userAgent) {
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
 
-test('on an iPhone the app says where the button is, since Safari asks nobody', async () => {
-  const {doc, buttons} = await boot(IPHONE);
+test('a stranger on the first screen already sees the download button', async () => {
+  const dom = new JSDOM('<!doctype html><html lang="ar" dir="rtl"><body><div id="app"></div></body></html>', {url: 'http://localhost/'});
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.localStorage = dom.window.localStorage;
+  Object.defineProperty(globalThis, 'navigator', {value: {userAgent: ANDROID}, configurable: true});
+  await import(`../src/app.mjs?install=${Math.random().toString(36).slice(2)}`);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelectorAll('.install').length, 1, 'before any plan is made');
+  assert.equal(doc.querySelector('.install-go').textContent.trim(), 'حمّل التطبيق');
+});
+
+test('the card carries a download button, because that is the word people look for', async () => {
+  const {doc, buttons} = await boot(ANDROID);
   assert.equal(buttons('.install').length, 1, 'the card is shown');
-  assert.match(doc.querySelector('.install-note').textContent, /إضافة إلى الشاشة الرئيسية/);
-  assert.equal(buttons('.install-go').length, 0, 'no install button where there is no prompt');
+  assert.equal(doc.querySelector('.install-go').textContent.trim(), 'حمّل التطبيق');
+  assert.equal(buttons('.install-steps').length, 0, 'no lecture before it is asked for');
 });
 
-test('a browser that offers no install prompt and is not iOS stays clean', async () => {
-  const {buttons} = await boot(ANDROID);
-  assert.equal(buttons('.install').length, 0, 'nothing is promised that cannot be delivered');
+test('on an iPhone the button gives the two steps Safari never offers', async () => {
+  const {doc, button, buttons} = await boot(IPHONE);
+  button('حمّل التطبيق').click();
+  assert.equal(buttons('.install-steps').length, 1, 'the press is answered');
+  assert.match(doc.querySelector('.install-steps').textContent, /إضافة إلى الشاشة الرئيسية/);
 });
 
-test('when the browser offers to install, the card offers the button and uses it', async () => {
+test('on Android the button gives the menu path, not the iPhone one', async () => {
+  const {doc, button} = await boot(ANDROID);
+  button('حمّل التطبيق').click();
+  assert.match(doc.querySelector('.install-steps').textContent, /⋮/);
+});
+
+test('when the browser offers a real install, the button installs instead of explaining', async () => {
   const {dom, buttons, doc} = await boot(ANDROID);
   let asked = 0;
   const event = new dom.window.Event('beforeinstallprompt');
@@ -44,12 +64,10 @@ test('when the browser offers to install, the card offers the button and uses it
     asked += 1;
   };
   dom.window.dispatchEvent(event);
-  assert.equal(buttons('.install').length, 1, 'the browser hint surfaces the card');
-  assert.match(doc.querySelector('.install-note').textContent, /بلا متجر/);
-  buttons('.install-go')[0].click();
+  doc.querySelector('.install-go').click();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(asked, 1, 'the card asks the browser, it does not instruct the user');
-  assert.equal(buttons('.install').length, 0, 'and it does not nag after the ask');
+  assert.equal(asked, 1, 'the real install prompt is used');
+  assert.equal(buttons('.install').length, 0, 'and the card steps aside');
 });
 
 test('dismissing the card is remembered, not repeated', async () => {
