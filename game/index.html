@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Dragon Ball Pixel Warriors</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: #05050c;
+    overflow: hidden;
+    font-family: monospace;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 50% 40%, #16162b 0%, #05050c 70%);
+  }
+  #game {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    display: block;
+    box-shadow: 0 0 0 2px #1e1e33, 0 0 60px rgba(255,143,31,.18);
+  }
+  /* mobile touch pad */
+  #touchpad { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #touchpad .pad { position: absolute; bottom: 14px; display: grid; gap: 8px; pointer-events: auto; }
+  #touchpad .dpad { left: 14px; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); }
+  #touchpad .btns { right: 14px; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); }
+  #touchpad button {
+    width: 52px; height: 52px;
+    background: rgba(30,30,54,.72);
+    border: 2px solid #3f3f68;
+    color: #cfcfe8;
+    border-radius: 10px;
+    font-family: monospace;
+    font-size: 13px;
+    font-weight: bold;
+    user-select: none;
+  }
+  #touchpad button:active { background: #ff8f1f; color: #10101c; }
+  @media (hover: none) and (pointer: coarse) {
+    #touchpad { display: block; }
+    #game { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="640" height="360"></canvas>
+</div>
+
+<div id="touchpad">
+  <div class="pad dpad">
+    <button data-key="a">L</button>
+    <button data-key="w">JMP</button>
+    <button data-key="d">R</button>
+    <button data-key="s">BLK</button>
+    <button data-key="u">KAME</button>
+    <button data-key="i">SSJ</button>
+  </div>
+  <div class="pad btns">
+    <button data-key="j">PCH</button>
+    <button data-key="k">KCK</button>
+    <button data-key="l">KI</button>
+    <button data-key="enter">OK</button>
+  </div>
+</div>
+
+<script src="js/assets_manifest.js"></script>
+<script src="js/font.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fighter.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
