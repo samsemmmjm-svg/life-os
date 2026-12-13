@@ -2059,9 +2059,9 @@ window.addEventListener('load', () => {
   setupTouch();
 
   const fs = document.getElementById('fsBtn');
-  if (fs) fs.addEventListener('click', e => { e.preventDefault(); goFullscreen(); });
+  if (fs && fs.addEventListener) fs.addEventListener('click', e => { e.preventDefault(); goFullscreen(); });
   const gameEl = document.getElementById('game');
-  if (gameEl) gameEl.addEventListener('dblclick', goFullscreen);
+  if (gameEl && gameEl.addEventListener) gameEl.addEventListener('dblclick', goFullscreen);
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
     document.addEventListener(ev, () => setTimeout(resize, 120)));
   loadAssets(p => { G.progress = p; }).then(() => {
