@@ -5,7 +5,18 @@ Everything here is generated from code — no borrowed art assets.
 
 ## Play
 
-From the repo root:
+**Easiest way — one file, no server:** download
+`game/DRAGON_BALL_PIXEL_WARRIORS.html` and double-click it. Every sprite,
+sound and stage is embedded inside that single file (245 KB), so it runs
+straight from your desktop or phone, even offline.
+
+Regenerate it after changing the art or code:
+
+```bash
+python3 build_single_file.py
+```
+
+**Or serve the folder:**
 
 ```bash
 cd game && python3 -m http.server 8123
