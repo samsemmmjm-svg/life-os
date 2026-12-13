@@ -32,16 +32,16 @@
   /* mobile touch pad */
   #touchpad { position: fixed; inset: 0; pointer-events: none; display: none; }
   #touchpad .pad { position: absolute; bottom: 14px; display: grid; gap: 8px; pointer-events: auto; }
-  #touchpad .dpad { left: 14px; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); }
-  #touchpad .btns { right: 14px; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); }
+  #touchpad .dpad { left: 14px; grid-template-columns: repeat(3, 62px); grid-template-rows: repeat(2, 62px); }
+  #touchpad .btns { right: 14px; grid-template-columns: repeat(3, 62px); grid-template-rows: repeat(2, 62px); }
   #touchpad button {
-    width: 52px; height: 52px;
+    width: 62px; height: 62px;
     background: rgba(30,30,54,.72);
     border: 2px solid #3f3f68;
     color: #cfcfe8;
     border-radius: 10px;
     font-family: monospace;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: bold;
     user-select: none;
   }
@@ -50,12 +50,32 @@
     #touchpad { display: block; }
     #game { box-shadow: none; }
   }
+  #rotate {
+    position: fixed; inset: 0; display: none;
+    align-items: center; justify-content: center; text-align: center;
+    background: #07070f; color: #ffd54a; z-index: 40;
+    font-family: monospace; font-size: 15px; line-height: 1.8; padding: 24px;
+  }
+  #rotate b { display: block; font-size: 40px; margin-bottom: 8px; }
+  @media (orientation: portrait) and (hover: none) and (pointer: coarse) {
+    #rotate { display: flex; }
+  }
+  #fsBtn {
+    position: fixed; top: 8px; right: 8px; z-index: 50;
+    background: rgba(30,30,54,.8); border: 2px solid #3f3f68; color: #cfcfe8;
+    border-radius: 8px; font-family: monospace; font-size: 12px;
+    padding: 6px 10px; display: none;
+  }
+  @media (hover: none) and (pointer: coarse) { #fsBtn { display: block; } }
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="game" width="640" height="360"></canvas>
 </div>
+
+<div id="rotate"><div><b>&#8635;</b>ROTATE YOUR PHONE<br>LANDSCAPE MODE</div></div>
+<button id="fsBtn">&#9974; FULLSCREEN</button>
 
 <div id="touchpad">
   <div class="pad dpad">

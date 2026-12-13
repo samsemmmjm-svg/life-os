@@ -975,9 +975,23 @@ function render() {
 // ---------------------------------------------------------------- //
 //  Boot                                                            //
 // ---------------------------------------------------------------- //
+function goFullscreen() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (req) { try { req.call(el); } catch (e) {} }
+  setTimeout(resize, 250);
+}
+
 window.addEventListener('load', () => {
   resize();
   setupTouch();
+
+  const fs = document.getElementById('fsBtn');
+  if (fs) fs.addEventListener('click', e => { e.preventDefault(); goFullscreen(); });
+  const gameEl = document.getElementById('game');
+  if (gameEl) gameEl.addEventListener('dblclick', goFullscreen);
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
+    document.addEventListener(ev, () => setTimeout(resize, 120)));
   loadAssets(p => { G.progress = p; }).then(() => {
     const bg = document.createElement('div');
     go('title');
