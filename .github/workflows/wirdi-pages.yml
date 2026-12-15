@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'wirdi/**'
+      - 'manga-color/**'
       - '.github/workflows/wirdi-pages.yml'
   workflow_dispatch:
 
@@ -30,8 +31,13 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Assemble site (wirdi + manga-color)
+        run: |
+          mkdir -p site/manga-color
+          cp -R wirdi/. site/
+          cp -R manga-color/. site/manga-color/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: wirdi
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
