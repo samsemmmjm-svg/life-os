@@ -66,6 +66,21 @@ footer b{color:var(--txt);font-weight:700}
 .pill{padding:4px 9px;border-radius:99px;border:1px solid var(--line);font-size:11.5px}
 .zoom{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--txt);border-radius:8px;width:26px;height:26px;font-size:14px;line-height:1}
 
+/* ai bar */
+#aibar{position:fixed;left:50%;bottom:18px;transform:translate(-50%,140%);width:min(520px,92vw);
+  background:#101430;border:1px solid rgba(124,92,255,.5);border-radius:14px;padding:12px 14px;z-index:45;
+  box-shadow:0 18px 50px rgba(0,0,0,.55);transition:transform .25s;direction:rtl}
+#aibar.on{transform:translate(-50%,0)}
+#aibar .row{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;margin-bottom:8px;color:#EDEFFA}
+#aibar .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#22D3EE;animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+#aibar .track{height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+#aibar .fill{height:100%;width:0;background:linear-gradient(90deg,#7C5CFF,#22D3EE,#8BFFD0);transition:width .2s}
+#aibar .sub{font-size:11px;color:var(--dim);margin-top:7px}
+#aibar .x{position:absolute;inset-inline-end:10px;top:8px;background:none;border:0;color:var(--dim);font-size:16px;cursor:pointer}
+.btn.ai{background:linear-gradient(135deg,#22D3EE,#7C5CFF);border-color:transparent;font-weight:800}
+.btn.ai.loading{opacity:.75}
+
 /* toast */
 #toast{position:fixed;left:50%;bottom:70px;transform:translate(-50%,20px);background:#141833;border:1px solid var(--line);
   padding:11px 18px;border-radius:12px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
@@ -93,6 +108,9 @@ footer b{color:var(--txt);font-weight:700}
     <div class="spacer"></div>
     <button class="btn" id="openBtn">
       <svg viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v10H4z"/></svg>فتح صورة
+    </button>
+    <button class="btn ai" id="aiBtn" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 3v3m0 12v3M4.2 7.5l2.6 1.5m10.4 6l2.6 1.5M4.2 16.5l2.6-1.5m10.4-6l2.6-1.5"/><circle cx="12" cy="12" r="3.2"/></svg>تلوين بالذكاء الاصطناعي
     </button>
     <button class="btn primary" id="autoBtn" disabled>
       <svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></svg>تلوين تلقائي
@@ -125,6 +143,9 @@ footer b{color:var(--txt);font-weight:700}
     <div class="sep"></div>
     <span style="font-size:12px;color:var(--dim)">حجم الفرشاة</span>
     <input type="range" id="bsize" min="4" max="80" value="22" style="width:90px">
+    <div class="sep"></div>
+    <span style="font-size:12px;color:var(--dim)">شدّة الذكاء</span>
+    <input type="range" id="aiSat" min="40" max="170" value="100" style="width:90px" title="شدّة ألوان الذكاء الاصطناعي">
   </div>
 
   <div id="stage">
@@ -148,6 +169,12 @@ footer b{color:var(--txt);font-weight:700}
 </div>
 
 <input type="file" id="file" accept="image/*" hidden>
+<div id="aibar">
+  <button class="x" id="aiCancel" title="إلغاء">✕</button>
+  <div class="row"><div class="spin"></div><span id="aiTxt">…</span></div>
+  <div class="track"><div class="fill" id="aiFill"></div></div>
+  <div class="sub" id="aiSub"></div>
+</div>
 <div id="toast"></div>
 
 <div id="help">
@@ -156,6 +183,7 @@ footer b{color:var(--txt);font-weight:700}
     <ol>
       <li><b>فتح صورة</b> — أي صورة مانغا (أبيض وأسود).</li>
       <li><b>تلوين تلقائي</b> — أول ما تفتح صورة أبيض وأسود، تلوّن نفسها: يفصل المناطق عند الخطوط ويعطي كل واحدة لونها (بشرة / شعر / ملابس / خلفية). اضغط الزر مرة ثانية لألوان مختلفة.</li>
+      <li><b>تلوين بالذكاء الاصطناعي</b> — نموذج DDColor (ICCV 2023) يشتغل داخل متصفحك: يقرأ إضاءة الصورة ويتخيّل ألوانها (بشرة، سما، عشب، قماش). أول مرة يحمّل النموذج (~130MB) ويحفظه، وبعدها يشتغل فورًا. الصورة ما تُرفع لأي سيرفر.</li>
       <li><b>تعبئة</b> — اضغط على أي منطقة مغلقة بالخطوط، تتلوّن كاملة بلونك.</li>
       <li><b>فرشاة</b> — للتعديل اليدوي والتفاصيل الصغيرة.</li>
       <li><b>قطّارة</b> — تسحب لون من الصورة نفسها.</li>
@@ -175,7 +203,10 @@ const fileIn=$('file');
 
 let W=0,H=0;
 let base=document.createElement('canvas');        // الخطوط (رمادي)
-let color=document.createElement('canvas');       // طبقة اللون (RGB)
+let color=document.createElement('canvas');       // طبقة اللون اليدوية (RGB)
+let aiCanvas=document.createElement('canvas');    // نتيجة الذكاء الاصطناعي (RGB نهائي)
+let aiCtx=aiCanvas.getContext('2d',{willReadFrequently:true});
+let aiOn=false;
 let bctx=base.getContext('2d',{willReadFrequently:true});
 let cctx=color.getContext('2d',{willReadFrequently:true});
 let baseData=null;                                 // Uint8ClampedArray
@@ -224,6 +255,8 @@ function loadImage(src){
     bctx.globalCompositeOperation='source-over';
     cctx.clearRect(0,0,W,H);
     baseData=bctx.getImageData(0,0,W,H);
+    aiOn=false; aiCanvas.width=W; aiCanvas.height=H; aiCtx.clearRect(0,0,W,H);
+    $('aiBtn').disabled=false; lastAI=null;
     colorImg=cctx.createImageData(W,H);
     history=[]; updateHist();
     resizeView();
@@ -241,7 +274,10 @@ function loadImage(src){
     }
     const sat=cnt?satSum/cnt:0;
     if(sat<0.12){
-      setTimeout(()=>{ try{ autoColor(); toast('لوّنته تلقائيًا — اضغط «تلوين تلقائي» مرة ثانية لألوان ثانية'); }catch(e){} },120);
+      setTimeout(()=>{
+        try{ autoColor(); toast('لوّنته تلقائيًا — اضغط «تلوين تلقائي» مرة ثانية لألوان ثانية'); }catch(e){}
+        if(aiSession) setTimeout(()=>{ if(!aiBusy) aiColorize(); },400);   // النموذج محمّل: طبّق الذكاء الاصطناعي على طول
+      },120);
     }else{
       toast('الصورة ملوّنة أصلاً — تقدر تلوّن فوقها');
     }
@@ -263,6 +299,10 @@ function resizeView(){
 function compose(){
   vctx.clearRect(0,0,view.width,view.height);
   vctx.drawImage(base,0,0);
+  if(showColor && aiOn && aiCanvas.width){
+    vctx.globalCompositeOperation='source-over';
+    vctx.drawImage(aiCanvas,0,0);
+  }
   if(showColor && colorImg){
     cctx.putImageData(colorImg,0,0);
     vctx.globalCompositeOperation='multiply';
@@ -478,10 +518,195 @@ view.addEventListener('pointermove',e=>{
 });
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>view.addEventListener(ev,()=>{drawing=false;}));
 
+
+/* ================= AI colorizer: DDColor-tiny (ICCV 2023) via onnxruntime-web ================= */
+const AI_MODELS=[
+  'https://huggingface.co/edgetools/ddcolor/resolve/main/ddcolor-tiny-fp16.onnx',
+  'https://huggingface.co/DVATRI/kolorizacia-models/resolve/main/ddcolor_tiny_mixed.onnx',
+  'https://huggingface.co/toolsmonk/ddcolor-tiny/resolve/main/ddcolor_tiny_512_int8.onnx'
+];
+const AI_QS=new URLSearchParams(location.search);
+if(AI_QS.get('model')) AI_MODELS.unshift(AI_QS.get('model'));
+const AI_SIZE=512;
+let ortLib=null, aiSession=null, aiBusy=false, aiAbort=null, lastAI=null, aiModelUrl='';
+
+const S2L=new Float64Array(256);
+for(let i=0;i<256;i++){ const c=i/255; S2L[i]= c<=0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055,2.4); }
+const L2S=new Float64Array(4097);
+for(let i=0;i<=4096;i++){ const c=i/4096; L2S[i]= c<=0.0031308 ? 12.92*c : 1.055*Math.pow(c,1/2.4)-0.055; }
+function enc(v){ if(!(v>0)) return 0; if(v>=1) return 1; return L2S[(v*4096)|0]; }
+const Xn=0.95047, Zn=1.08883;
+function labToLin(L,a,b){
+  const fy=(L+16)/116, fx=fy+a/500, fz=fy-b/200;
+  const f=t=>{ const t3=t*t*t; return t3>0.008856 ? t3 : (t-16/128)/7.787; };
+  const X=f(fx)*Xn, Y=f(fy), Z=f(fz)*Zn;
+  return [3.2406*X-1.5372*Y-0.4986*Z, -0.9689*X+1.8758*Y+0.0415*Z, 0.0557*X-0.2040*Y+1.0570*Z];
+}
+function lumStar(r,g,b){
+  const Y=0.2126*S2L[r]+0.7152*S2L[g]+0.0722*S2L[b];
+  return Y>0.008856 ? 116*Math.cbrt(Y)-16 : 903.3*Y;
+}
+
+function aiProgress(on,txt,frac,sub){
+  const bar=$('aibar');
+  if(!on){ bar.classList.remove('on'); return; }
+  bar.classList.add('on');
+  $('aiTxt').textContent=txt;
+  $('aiFill').style.width=Math.max(2,Math.min(100,Math.round((frac||0)*100)))+'%';
+  $('aiSub').textContent=sub||'';
+}
+
+async function fetchModel(url){
+  const KEY='manga-color-model-v1';
+  if('caches' in self){
+    try{
+      const cache=await caches.open(KEY);
+      const hit=await cache.match(url);
+      if(hit){
+        aiProgress(true,'النموذج محفوظ من قبل — جاري التشغيل…',0.6,'يُحمَّل مرة واحدة فقط');
+        return new Uint8Array(await hit.arrayBuffer());
+      }
+    }catch(e){}
+  }
+  aiAbort=new AbortController();
+  const res=await fetch(url,{signal:aiAbort.signal});
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  const total=+(res.headers.get('content-length')||0);
+  let bytes;
+  if(res.body && res.body.getReader){
+    const reader=res.body.getReader(); const chunks=[]; let got=0;
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done) break;
+      chunks.push(value); got+=value.length;
+      aiProgress(true,'تحميل نموذج الذكاء الاصطناعي '+Math.round(total?got/total*100:0)+'%',
+        0.03+(total?got/total:0)*0.9,
+        (got/1048576).toFixed(1)+(total?' من '+(total/1048576).toFixed(0):'')+' ميجابايت — يُحفظ للأبد بعدها');
+    }
+    bytes=new Uint8Array(got); let o=0;
+    for(const ch of chunks){ bytes.set(ch,o); o+=ch.length; }
+  }else{
+    bytes=new Uint8Array(await res.arrayBuffer());
+  }
+  if('caches' in self){
+    try{
+      const cache=await caches.open(KEY);
+      await cache.put(url,new Response(bytes.slice(0).buffer,{headers:{'content-type':'application/octet-stream'}}));
+    }catch(e){}
+  }
+  return bytes;
+}
+
+async function aiColorize(){
+  if(!baseData) return;
+  if(aiBusy){ toast('لحظة… التلوين الذكي شغّال'); return; }
+  if(location.protocol==='file:'){
+    toast('التلوين الذكي يحتاج رابط https — افتح الموقع من GitHub Pages (الملف المحلي ما يسمح بتحميل النموذج)');
+    return;
+  }
+  aiBusy=true; $('aiBtn').disabled=true; $('aiBtn').classList.add('loading');
+  const t0=performance.now();
+  try{
+    if(!ortLib){
+      aiProgress(true,'تشغيل محرّك الاستدلال…',0.02,'ONNX Runtime Web — يشتغل داخل متصفحك');
+      ortLib=await import('./ort/ort.wasm.min.mjs');
+      ortLib.env.wasm.wasmPaths=new URL('./ort/',document.baseURI).href;
+      ortLib.env.wasm.numThreads=1;
+      ortLib.env.logLevel='error';
+    }
+    if(!aiSession){
+      let lastErr=null;
+      for(const url of AI_MODELS){
+        try{
+          const bytes=await fetchModel(url);
+          aiProgress(true,'تشغيل النموذج…',0.95,'DDColor-tiny · ConvNeXt-T');
+          const sess=await ortLib.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+          // فحص سريع: النموذج لازم يطلّع تباين لوني حقيقي مو صفر
+          const probe=new Float32Array(3*AI_SIZE*AI_SIZE).fill(0.55);
+          const pr=await sess.run({[sess.inputNames[0]]:new ortLib.Tensor('float32',probe,[1,3,AI_SIZE,AI_SIZE])});
+          const pt=pr[sess.outputNames[0]].data;
+          let m=0, m2=0; const N=pt.length;
+          for(let i=0;i<N;i++){ m+=pt[i]; m2+=pt[i]*pt[i]; }
+          m/=N; const sd=Math.sqrt(Math.max(0,m2/N-m*m));
+          if(!isFinite(sd) || sd<0.5) throw new Error('flat model output (sd='+sd.toFixed(3)+')');
+          aiSession=sess; aiModelUrl=url;
+          break;
+        }catch(e){ lastErr=e; console.warn('AI model failed:',url,e&&e.message); }
+      }
+      if(!aiSession) throw (lastErr||new Error('model unavailable'));
+    }
+    aiProgress(true,'تحليل الصورة…',0.96,'النموذج يقرأ الإضاءة ويتخيّل الألوان — الصورة ما تطلع من جهازك');
+    await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,20)));
+
+    /* feed: gray sRGB rebuilt from the L channel, 512x512, 0..1 */
+    const S=AI_SIZE;
+    const tmp=document.createElement('canvas'); tmp.width=S; tmp.height=S;
+    const tc=tmp.getContext('2d',{willReadFrequently:true});
+    tc.drawImage(base,0,0,S,S);
+    const px=tc.getImageData(0,0,S,S).data;
+    const plane=S*S, input=new Float32Array(3*plane);
+    for(let p=0,i=0;p<plane;p++,i+=4){
+      const L=lumStar(px[i],px[i+1],px[i+2]);
+      const rgb=labToLin(L,0,0);
+      input[p]=enc(rgb[0]); input[p+plane]=enc(rgb[1]); input[p+2*plane]=enc(rgb[2]);
+    }
+    const feeds={};
+    feeds[aiSession.inputNames[0]]=new ortLib.Tensor('float32',input,[1,3,S,S]);
+    const out=await aiSession.run(feeds);
+    const abT=out[aiSession.outputNames[0]];
+
+    /* ── note on normalisation ── some DDColor exports normalise inside the graph, some (ImageNet mean/std) also inside;
+       both are fed plain 0..1 gray, so nothing else to do here. */
+    const dims=abT.dims||[1,2,S,S];
+    const oh=dims[dims.length-2]||S, ow=dims[dims.length-1]||S;
+    if(abT.data.length < 2*ow*oh) throw new Error('bad model output '+JSON.stringify(dims));
+    lastAI={ ab:new Float32Array(abT.data), S:ow, H:oh };
+    applyAI(true);
+    aiProgress(false);
+    toast('تلوين ذكاء اصطناعي جاهز · '+Math.round(performance.now()-t0)+'ms');
+  }catch(e){
+    aiProgress(false);
+    console.warn('AI colorize failed:',e);
+    if(e && e.name==='AbortError') toast('ألغيت التحميل');
+    else toast('التلوين الذكي ما اشتغل — استخدمت التلوين العادي (جرّب مرة ثانية)');
+  }finally{
+    aiBusy=false; $('aiBtn').disabled=false; $('aiBtn').classList.remove('loading');
+  }
+}
+
+/* composite the predicted chroma onto the original full-res luminance */
+function applyAI(fromFresh){
+  if(!lastAI || !baseData) return;
+  const {ab,S}=lastAI, OS=lastAI.H||S, sat=+($('aiSat').value)/100;
+  const bOff=S*OS, img=aiCtx.createImageData(W,H), d=img.data, b=baseData.data;
+  const scx=S/W, scy=OS/H;
+  for(let y=0;y<H;y++){
+    const fy=Math.min(OS-1,Math.max(0,y*scy-0.5)), y0=fy|0, ty=fy-y0, y1=Math.min(OS-1,y0+1);
+    for(let x=0;x<W;x++){
+      const fx=Math.min(S-1,Math.max(0,x*scx-0.5)), x0=fx|0, tx=fx-x0, x1=Math.min(S-1,x0+1);
+      const i00=y0*S+x0, i01=y0*S+x1, i10=y1*S+x0, i11=y1*S+x1;
+      const a=((ab[i00]*(1-tx)+ab[i01]*tx)*(1-ty)+(ab[i10]*(1-tx)+ab[i11]*tx)*ty)*sat;
+      const bb=((ab[bOff+i00]*(1-tx)+ab[bOff+i01]*tx)*(1-ty)+(ab[bOff+i10]*(1-tx)+ab[bOff+i11]*tx)*ty)*sat;
+      const q=(y*W+x)*4;
+      const L=lumStar(b[q],b[q+1],b[q+2]);
+      const rgb=labToLin(L,a,bb);
+      d[q]=enc(rgb[0])*255; d[q+1]=enc(rgb[1])*255; d[q+2]=enc(rgb[2])*255; d[q+3]=255;
+    }
+  }
+  aiOn=true; aiCtx.putImageData(img,0,0);
+  if(fromFresh && colorImg){ colorImg.data.fill(0); cctx.clearRect(0,0,W,H); }  // AI يبدأ من صفحة نظيفة
+  compose();
+  if(fromFresh) lastAI.applied=true;
+}
+
 /* ---------- UI wiring ---------- */
 $('openBtn').onclick=$('openBtn2').onclick=()=>fileIn.click();
 fileIn.onchange=e=>{const f=e.target.files[0]; if(!f) return; loadImage(URL.createObjectURL(f));};
 $('autoBtn').onclick=autoColor;
+$('aiBtn').onclick=aiColorize;
+$('aiCancel').onclick=()=>{ try{ aiAbort&&aiAbort.abort(); }catch(e){} aiProgress(false); };
+let aiSatT=null;
+$('aiSat').oninput=()=>{ if(!lastAI) return; clearTimeout(aiSatT); aiSatT=setTimeout(()=>applyAI(false),90); };
 $('undoBtn').onclick=undo;
 $('saveBtn').onclick=()=>{
   const out=document.createElement('canvas'); out.width=W; out.height=H;
