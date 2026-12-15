@@ -18,7 +18,8 @@ permissions:
 
 concurrency:
   group: wirdi-pages
-  cancel-in-progress: true
+  # لا تقطع نشرًا جاريًا: الإلغاء يترك deploy-pages فاشلًا
+  cancel-in-progress: false
 
 jobs:
   deploy:
