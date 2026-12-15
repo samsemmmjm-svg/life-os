@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Dragon Ball Pixel Warriors</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: #05050c;
+    overflow: hidden;
+    font-family: monospace;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 50% 40%, #16162b 0%, #05050c 70%);
+  }
+  #game {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    display: block;
+    box-shadow: 0 0 0 2px #1e1e33, 0 0 60px rgba(255,143,31,.18);
+  }
+  /* mobile touch pad */
+  #touchpad { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #touchpad .pad { position: absolute; bottom: 14px; display: grid; gap: 8px; pointer-events: auto; }
+  #touchpad .dpad { left: 14px; grid-template-columns: repeat(3, 62px); grid-template-rows: repeat(2, 62px); }
+  #touchpad .btns { right: 14px; grid-template-columns: repeat(3, 62px); grid-template-rows: repeat(2, 62px); }
+  #touchpad button {
+    width: 62px; height: 62px;
+    background: rgba(30,30,54,.72);
+    border: 2px solid #3f3f68;
+    color: #cfcfe8;
+    border-radius: 10px;
+    font-family: monospace;
+    font-size: 12px;
+    font-weight: bold;
+    user-select: none;
+  }
+  #touchpad button:active { background: #ff8f1f; color: #10101c; }
+  @media (hover: none) and (pointer: coarse) {
+    #touchpad { display: block; }
+    #game { box-shadow: none; }
+  }
+  #rotate {
+    position: fixed; inset: 0; display: none;
+    align-items: center; justify-content: center; text-align: center;
+    background: #07070f; color: #ffd54a; z-index: 40;
+    font-family: monospace; font-size: 15px; line-height: 1.8; padding: 24px;
+  }
+  #rotate b { display: block; font-size: 40px; margin-bottom: 8px; }
+  @media (orientation: portrait) and (hover: none) and (pointer: coarse) {
+    #rotate { display: flex; }
+  }
+  #fsBtn {
+    position: fixed; top: 8px; right: 8px; z-index: 50;
+    background: rgba(30,30,54,.8); border: 2px solid #3f3f68; color: #cfcfe8;
+    border-radius: 8px; font-family: monospace; font-size: 12px;
+    padding: 6px 10px; display: none;
+  }
+  @media (hover: none) and (pointer: coarse) { #fsBtn { display: block; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="640" height="360"></canvas>
+</div>
+
+<div id="rotate"><div><b>&#8635;</b>ROTATE YOUR PHONE<br>LANDSCAPE MODE</div></div>
+<button id="fsBtn">&#9974; FULLSCREEN</button>
+
+<div id="touchpad">
+  <div class="pad dpad">
+    <button data-key="a">L</button>
+    <button data-key="w">JMP</button>
+    <button data-key="d">R</button>
+    <button data-key="s">BLK</button>
+    <button data-key="u">KAME</button>
+    <button data-key="i">SSJ</button>
+  </div>
+  <div class="pad btns">
+    <button data-key="j">PCH</button>
+    <button data-key="k">KCK</button>
+    <button data-key="l">KI</button>
+    <button data-key="enter">OK</button>
+  </div>
+</div>
+
+<script src="js/assets_manifest.js"></script>
+<script src="js/font.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fighter.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

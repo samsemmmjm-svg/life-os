@@ -1,11 +1,12 @@
 name: Wirdi Pages
 
-# «وِردي» ملفات ثابتة: لا بناء ولا اعتماديات، فالنشر نسخ مجلد.
+# «وِردي» وملحقاته ملفات ثابتة: لا بناء ولا اعتماديات، فالنشر نسخ مجلدات.
 on:
   push:
     branches: [main]
     paths:
       - 'wirdi/**'
+      - 'game/**'
       - 'manga-color/**'
       - '.github/workflows/wirdi-pages.yml'
   workflow_dispatch:
@@ -31,11 +32,13 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
-      - name: Assemble site (wirdi + manga-color)
+      - name: Assemble site (wirdi + game + manga-color)
         run: |
-          mkdir -p site/manga-color
+          mkdir -p site/game site/manga-color
           cp -R wirdi/. site/
+          cp game/DRAGON_BALL_PIXEL_WARRIORS.html site/game/index.html
           cp -R manga-color/. site/manga-color/
+          ls -R site | head -40
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
