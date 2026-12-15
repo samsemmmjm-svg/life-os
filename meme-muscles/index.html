@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Big Muscles — كبّر أي شي بضغطة (للمزح)</title>
+<style>
+:root{
+  --bg:#08090F; --panel:#101321; --panel2:#171B2E; --line:rgba(255,255,255,.12);
+  --txt:#EEF0F8; --dim:#8E93B4; --acc:#FF7A45; --acc2:#FFD166; --ok:#8BFFD0;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overscroll-behavior:none;
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif}
+#app{display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,#12142200,#0A0B12);flex:none;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px}
+.dot{width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));
+  box-shadow:0 0 18px rgba(255,122,69,.75)}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--txt);padding:9px 13px;border-radius:11px;
+  font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.btn:hover{border-color:rgba(255,122,69,.6);background:var(--panel2)}
+.btn.primary{background:linear-gradient(135deg,#FF7A45,#FF9E3D);border-color:transparent;color:#1A0F06;font-weight:800}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.on{background:linear-gradient(135deg,rgba(255,122,69,.35),rgba(255,209,102,.25));border-color:rgba(255,122,69,.7)}
+
+#tools{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);
+  background:#0B0D17;flex:none;overflow-x:auto;scrollbar-width:none;flex-wrap:wrap}
+#tools::-webkit-scrollbar{display:none}
+.field{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}
+input[type=range]{width:110px;accent-color:#FF7A45}
+.val{color:var(--txt);font-weight:700;min-width:46px;display:inline-block;text-align:center;direction:ltr}
+
+#stage{position:relative;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(600px 420px at 25% 0%,rgba(255,122,69,.12),transparent 65%),
+             radial-gradient(600px 420px at 85% 15%,rgba(255,209,102,.10),transparent 65%),#06070C}
+#wrap{position:relative;line-height:0;box-shadow:0 30px 80px rgba(0,0,0,.6);border-radius:10px;overflow:hidden}
+canvas{display:block;max-width:100%;max-height:100%;background:#000;touch-action:none}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  text-align:center;padding:26px;pointer-events:none}
+#empty h2{margin:0;font-size:21px;font-weight:800}
+#empty p{margin:0;color:var(--dim);font-size:13.5px;max-width:430px;line-height:1.8}
+#empty .bigbtn{pointer-events:auto}
+#drop{position:absolute;inset:14px;border:2px dashed rgba(255,122,69,.55);border-radius:18px;display:none;
+  align-items:center;justify-content:center;font-size:18px;font-weight:700;background:rgba(255,122,69,.08);z-index:5}
+#drop.on{display:flex}
+
+footer{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);
+  background:#0B0D17;font-size:11.5px;color:var(--dim);flex:none;flex-wrap:wrap}
+.pill{padding:4px 9px;border-radius:99px;border:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:86px;transform:translate(-50%,20px);background:#171B2E;border:1px solid var(--line);
+  padding:11px 18px;border-radius:12px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:50;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#help{position:fixed;inset:0;background:rgba(4,5,10,.85);display:none;align-items:center;justify-content:center;padding:18px;z-index:60}
+#help.on{display:flex}
+#help .box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:540px;line-height:1.9;font-size:13.5px}
+#help h3{margin:0 0 10px;font-size:17px}
+#help ol{margin:0;padding-inline-start:20px;color:var(--dim)}
+#help li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo"><span class="dot"></span><span>Big Muscles</span></div>
+    <div class="spacer"></div>
+    <button class="btn" id="openBtn">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h6l2 2h8v10H4z"/></svg>
+      فتح صورة
+    </button>
+    <button class="btn" id="undoBtn" disabled>تراجع</button>
+    <button class="btn" id="cmpBtn" disabled>قبل / بعد</button>
+    <button class="btn primary" id="saveBtn" disabled>تنزيل</button>
+    <button class="btn" id="helpBtn">؟</button>
+  </header>
+
+  <div id="tools">
+    <button class="btn primary" id="applyBtn" disabled>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12c2.5-4 5-4 7 0s4.5 4 7 0"/><path d="M12 5v3M12 16v3"/></svg>
+      كبّر
+    </button>
+    <div class="field">القوة <input type="range" id="strength" min="10" max="100" value="80"><span class="val" id="strengthVal" dir="ltr">+80%</span></div>
+    <div class="field">الحجم <input type="range" id="radius" min="40" max="700" value="180"><span class="val" id="radiusVal">180</span></div>
+    <div class="field"><label><input type="checkbox" id="pinch"> صغّر بدل ما تكبّر</label></div>
+    <button class="btn" id="powBtn">ستيكر POW</button>
+    <button class="btn" id="linesBtn">خطوط كوميك</button>
+  </div>
+
+  <div id="stage">
+    <div id="wrap"><canvas id="view"></canvas></div>
+    <div id="empty">
+      <h2>ارفع صورة… وكبّر أي جزء فيها</h2>
+      <p>اسحب الدائرة على العضلة (أو أي شي)، اضبط القوة والحجم، واضغط «كبّر». للمزح وصورك — كل شي يصير في متصفحك.</p>
+      <button class="btn primary bigbtn" id="openBtn2">اختر صورة</button>
+    </div>
+    <div id="drop">أفلت الصورة هنا</div>
+  </div>
+
+  <footer>
+    <span id="info">لا توجد صورة</span>
+    <div class="spacer"></div>
+    <span class="pill" id="hint">اسحب الدائرة لتحديد المنطقة</span>
+  </footer>
+</div>
+
+<input type="file" id="file" accept="image/*" hidden>
+<div id="toast"></div>
+
+<div id="help">
+  <div class="box">
+    <h3>كيف تستخدمه</h3>
+    <ol>
+      <li><b>افتح صورة</b> — من جهازك، أو إفلات، أو لصق (Ctrl+V).</li>
+      <li><b>حرّك الدائرة</b> — اسحب داخل الصورة لتحديد المنطقة اللي تبغى تكبّرها.</li>
+      <li><b>اضبط</b> — «القوة» مقدار التكبير، و«الحجم» اتساع الدائرة، وفيه خيار «صغّر» للعكس.</li>
+      <li><b>كبّر</b> — يطبّق التغيير. تقدر تكرّره أكثر من مرة على مناطق مختلفة.</li>
+      <li><b>تراجع</b> لأي خطوة، و<b>قبل/بعد</b> للمقارنة، و<b>تنزيل</b> PNG بالحجم الأصلي.</li>
+      <li><b>ستيكر POW / خطوط كوميك</b> — لمسة ميمز على الصورة قبل التنزيل.</li>
+    </ol>
+    <p style="color:var(--dim);font-size:12.5px">الصورة ما تُرفع لأي سيرفر — كل المعالجة في متصفحك. استخدمه على صورك وللمزح.</p>
+    <div style="text-align:left;margin-top:12px"><button class="btn" id="helpClose">تمام</button></div>
+  </div>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const view=$('view'), vctx=view.getContext('2d',{willReadFrequently:true});
+const fileIn=$('file');
+
+let W=0,H=0;
+let work=document.createElement('canvas');       // الصورة بعد التعديلات
+let wctx=work.getContext('2d',{willReadFrequently:true});
+let orig=document.createElement('canvas');       // الأصل للمقارنة
+let history=[];
+let circle={x:0,y:0,r:220};
+let previewCanvas=null, compare=false, dragging=false;
+let hasPow=false, hasLines=false;
+
+const strengthEl=$('strength'), radiusEl=$('radius'), pinchEl=$('pinch');
+
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2000);}
+
+/* ---------- تحميل الصورة ---------- */
+function loadImage(src){
+  const img=new Image();
+  img.onload=()=>{
+    W=img.naturalWidth; H=img.naturalHeight;
+    if(Math.max(W,H)>4000){ const s=4000/Math.max(W,H); toast('صوّرتك كبيرة — صغّرتها شوي للسرعة'); }
+    work.width=W; work.height=H;
+    orig.width=W; orig.height=H;
+    wctx.drawImage(img,0,0,W,H);
+    orig.getContext('2d').drawImage(img,0,0,W,H);
+    history=[];
+    circle={x:W*0.5,y:H*0.45,r:Math.min(W,H)*0.32};
+    radiusEl.max=Math.round(Math.min(W,H)*0.9);
+    radiusEl.value=Math.round(circle.r);
+    $('radiusVal').textContent=Math.round(circle.r);
+    $('empty').style.display='none';
+    $('applyBtn').disabled=false; $('saveBtn').disabled=false; $('cmpBtn').disabled=false;
+    $('undoBtn').disabled=true;
+    $('info').innerHTML=`<b>${W}×${H}</b>`;
+    fitView(); draw();
+  };
+  img.onerror=()=>toast('ما قدرت أفتح الصورة');
+  img.src=src;
+}
+
+function fitView(){
+  const stage=$('stage'), pad=26;
+  const s=Math.min((stage.clientWidth-pad)/W,(stage.clientHeight-pad)/H,1);
+  view.width=W; view.height=H;
+  view.style.width=Math.round(W*s)+'px';
+  view.style.height=Math.round(H*s)+'px';
+  draw();
+}
+
+/* ---------- الرسم ---------- */
+function draw(){
+  if(!W) return;
+  vctx.clearRect(0,0,W,H);
+  vctx.drawImage(compare?orig:(previewCanvas||work),0,0);
+  if(!compare && (hasPow||hasLines)) overlay(vctx);
+  if(!compare){
+    // دائرة التحديد
+    vctx.save();
+    vctx.lineWidth=Math.max(2,W/500);
+    vctx.setLineDash([Math.max(8,W/120),Math.max(6,W/200)]);
+    vctx.strokeStyle='rgba(255,122,69,.95)';
+    vctx.beginPath(); vctx.arc(circle.x,circle.y,circle.r,0,Math.PI*2); vctx.stroke();
+    vctx.setLineDash([]);
+    vctx.strokeStyle='rgba(255,255,255,.55)';
+    vctx.beginPath(); vctx.arc(circle.x,circle.y,Math.max(4,W/220),0,Math.PI*2); vctx.stroke();
+    vctx.restore();
+  }
+}
+
+/* ستيكرات الميمز */
+function overlay(ctx){
+  if(hasLines){
+    ctx.save();
+    const segs=[];
+    for(let i=0;i<28;i++){
+      const a=(i/28)*Math.PI*2;
+      const r0=circle.r*1.18, r1=circle.r*(1.45+((i*37)%70)/120);
+      segs.push([circle.x+Math.cos(a)*r0, circle.y+Math.sin(a)*r0, circle.x+Math.cos(a)*r1, circle.y+Math.sin(a)*r1]);
+    }
+    ctx.lineCap='round';
+    [[Math.max(4,W/190),'rgba(255,255,255,.85)'],[Math.max(2,W/520),'#16181F']].forEach(([lw,col])=>{
+      ctx.strokeStyle=col; ctx.lineWidth=lw;
+      segs.forEach(([x1,y1,x2,y2])=>{
+        const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy)||1;
+        // خط متدرّج (رفيع عند البداية)
+        ctx.beginPath(); ctx.moveTo(x1+dx*0.35, y1+dy*0.35); ctx.lineTo(x2,y2); ctx.stroke();
+      });
+    });
+    ctx.restore();
+  }
+  if(hasPow){
+    const cx=circle.x, cy=circle.y-circle.r*0.95, R=Math.max(60,circle.r*0.62), spikes=14;
+    ctx.save();
+    ctx.beginPath();
+    for(let i=0;i<spikes*2;i++){
+      const a=(i/(spikes*2))*Math.PI*2-Math.PI/2;
+      const rr=i%2? R*0.72 : R;
+      const x=cx+Math.cos(a)*rr, y=cy+Math.sin(a)*rr*0.72;
+      i? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+    }
+    ctx.closePath();
+    ctx.fillStyle='#FFD166'; ctx.fill();
+    ctx.lineWidth=Math.max(3,W/300); ctx.strokeStyle='#2A1400'; ctx.stroke();
+    ctx.fillStyle='#2A1400';
+    ctx.font=`800 ${Math.round(R*0.62)}px system-ui,Tahoma,sans-serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(-0.12); ctx.fillText('POW',0,0); ctx.restore();
+    ctx.restore();
+  }
+}
+
+/* ---------- التشويه (bulge / pinch) ---------- */
+function warped(cx,cy,R,strength){
+  const out=document.createElement('canvas');
+  out.width=W; out.height=H;
+  const octx=out.getContext('2d',{willReadFrequently:true});
+  octx.drawImage(work,0,0);
+  const x0=Math.max(0,Math.floor(cx-R)), y0=Math.max(0,Math.floor(cy-R));
+  const x1=Math.min(W,Math.ceil(cx+R)), y1=Math.min(H,Math.ceil(cy+R));
+  const w=x1-x0, h=y1-y0;
+  if(w<2||h<2) return out;
+  const src=wctx.getImageData(x0,y0,w,h).data;
+  const dst=new ImageData(w,h), dd=dst.data;
+  const R2=R*R;
+  for(let y=0;y<h;y++){
+    const py=y0+y, dy=py-cy;
+    for(let x=0;x<w;x++){
+      const px=x0+x, dx=px-cx, o=(y*w+x)*4;
+      const d2=dx*dx+dy*dy;
+      if(d2>=R2){ dd[o]=src[o]; dd[o+1]=src[o+1]; dd[o+2]=src[o+2]; dd[o+3]=src[o+3]; continue; }
+      const d=Math.sqrt(d2)||1e-6;
+      const t=d/R;
+      const k=1+strength*(1-t*t);
+      const sd=d/Math.max(0.08,k);
+      const sx=cx+dx*(sd/d)-x0, sy=cy+dy*(sd/d)-y0;
+      // bilinear
+      const ix=Math.max(0,Math.min(w-1.001,sx)), iy=Math.max(0,Math.min(h-1.001,sy));
+      const ix0=ix|0, iy0=iy|0, fx=ix-ix0, fy=iy-iy0;
+      const i00=(iy0*w+ix0)*4, i10=(iy0*w+ix0+1)*4, i01=((iy0+1)*w+ix0)*4, i11=((iy0+1)*w+ix0+1)*4;
+      for(let c=0;c<3;c++){
+        const top=src[i00+c]*(1-fx)+src[i10+c]*fx;
+        const bot=src[i01+c]*(1-fx)+src[i11+c]*fx;
+        dd[o+c]=top*(1-fy)+bot*fy;
+      }
+      dd[o+3]=255;
+    }
+  }
+  octx.putImageData(dst,x0,y0);
+  return out;
+}
+
+function pushHistory(){
+  const c=document.createElement('canvas'); c.width=W; c.height=H;
+  c.getContext('2d').drawImage(work,0,0);
+  history.push(c);
+  if(history.length>8) history.shift();
+  $('undoBtn').disabled=false;
+}
+
+function apply(){
+  if(!W) return;
+  const strength=(+strengthEl.value)/100*(pinchEl.checked?-1:1);
+  pushHistory();
+  work=warped(circle.x,circle.y,circle.r,strength);
+  wctx=work.getContext('2d',{willReadFrequently:true});
+  previewCanvas=null;
+  draw();
+  toast(strength>0?'كبّرتها!':'صغّرتها');
+}
+
+function undo(){
+  const c=history.pop(); if(!c) return;
+  work.width=W; work.height=H; wctx.drawImage(c,0,0);
+  $('undoBtn').disabled=history.length===0;
+  draw();
+}
+
+/* ---------- التفاعل ---------- */
+function toImg(ev){
+  const r=view.getBoundingClientRect();
+  return { x:(ev.clientX-r.left)/r.width*W, y:(ev.clientY-r.top)/r.height*H };
+}
+view.addEventListener('pointerdown',ev=>{
+  if(!W) return;
+  view.setPointerCapture(ev.pointerId);
+  dragging=true; previewCanvas=null; const p=toImg(ev); circle.x=p.x; circle.y=p.y; draw();
+});
+view.addEventListener('pointermove',ev=>{
+  if(!dragging||!W) return;
+  const p=toImg(ev); circle.x=Math.max(0,Math.min(W,p.x)); circle.y=Math.max(0,Math.min(H,p.y)); draw();
+});
+['pointerup','pointercancel'].forEach(e=>view.addEventListener(e,()=>{ dragging=false; schedulePreview(); }));
+
+radiusEl.oninput=e=>{ circle.r=+e.target.value; $('radiusVal').textContent=circle.r; schedulePreview(); };
+strengthEl.oninput=e=>{
+  const v=+e.target.value;
+  $('strengthVal').textContent=(pinchEl.checked?'-':'+')+v+'%';
+  clearTimeout(strengthEl._t); strengthEl._t=setTimeout(schedulePreview,90);
+};
+pinchEl.onchange=()=>strengthEl.oninput({target:strengthEl});
+
+let previewT=null;
+function schedulePreview(){
+  if(!W) return;
+  clearTimeout(previewT);
+  previewT=setTimeout(()=>{
+    const s=(+strengthEl.value)/100*(pinchEl.checked?-1:1);
+    previewCanvas=warped(circle.x,circle.y,circle.r,s);
+    draw();
+  },60);
+}
+strengthEl.addEventListener('change',schedulePreview);
+pinchEl.addEventListener('change',schedulePreview);
+
+$('applyBtn').onclick=apply;
+$('undoBtn').onclick=undo;
+$('cmpBtn').onpointerdown=()=>{compare=true;draw();};
+['pointerup','pointerleave','pointercancel'].forEach(e=>$('cmpBtn').addEventListener(e,()=>{compare=false;draw();}));
+$('powBtn').onclick=()=>{hasPow=!hasPow;$('powBtn').classList.toggle('on',hasPow);draw();};
+$('linesBtn').onclick=()=>{hasLines=!hasLines;$('linesBtn').classList.toggle('on',hasLines);draw();};
+
+$('saveBtn').onclick=()=>{
+  const out=document.createElement('canvas'); out.width=W; out.height=H;
+  const octx=out.getContext('2d');
+  octx.drawImage(work,0,0);
+  if(hasPow||hasLines) overlay(octx);
+  out.toBlob(bl=>{
+    const a=document.createElement('a'); a.href=URL.createObjectURL(bl);
+    a.download='big-muscles-'+Date.now()+'.png'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    toast('تم التنزيل');
+  },'image/png');
+};
+
+$('openBtn').onclick=$('openBtn2').onclick=()=>fileIn.click();
+fileIn.onchange=e=>{ const f=e.target.files[0]; if(f) loadImage(URL.createObjectURL(f)); };
+$('helpBtn').onclick=()=>$('help').classList.add('on');
+$('helpClose').onclick=()=>$('help').classList.remove('on');
+
+/* drag & drop + لصق */
+const stage=$('stage');
+['dragenter','dragover'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('on');}));
+['dragleave','drop'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('on');}));
+stage.addEventListener('drop',e=>{
+  const f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(f) loadImage(URL.createObjectURL(f));
+});
+window.addEventListener('paste',e=>{
+  const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
+  if(it) loadImage(URL.createObjectURL(it.getAsFile()));
+});
+window.addEventListener('resize',()=>{ if(W) fitView(); });
+})();
+</script>
+</body>
+</html>
