@@ -81,6 +81,21 @@ footer b{color:var(--txt);font-weight:700}
 .btn.ai{background:linear-gradient(135deg,#22D3EE,#7C5CFF);border-color:transparent;font-weight:800}
 .btn.ai.loading{opacity:.75}
 
+/* ai error sheet */
+#aiErr{position:fixed;inset:0;background:rgba(4,5,10,.88);display:none;align-items:center;justify-content:center;padding:18px;z-index:70;direction:rtl}
+#aiErr.on{display:flex}
+#aiErr .box{background:var(--panel);border:1px solid rgba(255,92,120,.45);border-radius:18px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
+#aiErr h3{margin:0 0 6px;font-size:17px;color:#FF8AA0}
+#aiErr .lead{margin:0 0 12px;font-size:13px;color:var(--dim);line-height:1.7}
+#aiErr pre{background:#080A14;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:11.5px;line-height:1.7;
+  white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;color:#C9D2F0;direction:ltr;text-align:left}
+#aiErr .acts{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 10px}
+#aiErr .hint{font-size:12px;color:var(--dim);line-height:1.7;margin:6px 0}
+#aiErr .links{display:flex;flex-direction:column;gap:6px;margin:4px 0 2px}
+#aiErr .links a{color:#8FE3FF;font-size:11.5px;word-break:break-all;text-decoration:none;direction:ltr;text-align:left}
+#aiErr .links a:hover{text-decoration:underline}
+#aiErr input[type=file]{font-size:12px;color:var(--dim);max-width:100%}
+
 /* toast */
 #toast{position:fixed;left:50%;bottom:70px;transform:translate(-50%,20px);background:#141833;border:1px solid var(--line);
   padding:11px 18px;border-radius:12px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
@@ -131,6 +146,11 @@ footer b{color:var(--txt);font-weight:700}
     <div id="swatches"></div>
     <input type="color" id="custom" value="#ffd9b8" title="لون مخصص">
     <div class="sep"></div>
+    <select id="aiModelSel" class="tool" title="موديل التلوين الذكي">
+      <option value="light">ذكي سريع · ٥٧MB</option>
+      <option value="hq">ذكي جودة عالية · ١٠٧MB</option>
+    </select>
+    <div class="sep"></div>
     <select id="palSel" class="tool" title="باليت التلوين التلقائي">
       <option value="anime">باليت أنمي</option>
       <option value="warm">دافئ</option>
@@ -176,6 +196,21 @@ footer b{color:var(--txt);font-weight:700}
   <div class="track"><div class="fill" id="aiFill"></div></div>
   <div class="sub" id="aiSub"></div>
 </div>
+<div id="aiErr">
+  <div class="box">
+    <h3>التلوين الذكي ما اشتغل</h3>
+    <p class="lead">التلوين العادي شغّال — بس النموذج الذكي تعثّر. التفاصيل تحت:</p>
+    <pre id="aiErrBody"></pre>
+    <div class="links" id="aiErrLinks"></div>
+    <div class="acts">
+      <button class="btn primary" id="aiErrRetry">أعد المحاولة</button>
+      <button class="btn" id="aiErrCopy">انسخ التفاصيل</button>
+      <button class="btn ghost" id="aiErrClose">إغلاق</button>
+    </div>
+    <p class="hint">إذا التحميل ينقطع عندك: نزّل النموذج من أحد الروابط فوق في تبويب جديد، وبعدها اختاره هنا:</p>
+    <input type="file" id="modelFile" accept=".onnx">
+  </div>
+</div>
 <div id="toast"></div>
 
 <div id="help">
@@ -185,6 +220,7 @@ footer b{color:var(--txt);font-weight:700}
       <li><b>فتح صورة</b> — أي صورة مانغا (أبيض وأسود).</li>
       <li><b>تلوين تلقائي</b> — أول ما تفتح صورة أبيض وأسود، تلوّن نفسها: يفصل المناطق عند الخطوط ويعطي كل واحدة لونها (بشرة / شعر / ملابس / خلفية). اضغط الزر مرة ثانية لألوان مختلفة.</li>
       <li><b>تلوين بالذكاء الاصطناعي</b> — نموذج DDColor (ICCV 2023) يشتغل داخل متصفحك: يقرأ إضاءة الصورة ويتخيّل ألوانها (بشرة، سما، عشب، قماش). أول مرة يحمّل النموذج (~130MB) ويحفظه، وبعدها يشتغل فورًا. الصورة ما تُرفع لأي سيرفر.</li>
+      <li><b>محرّكان للذكاء</b> — «سريع ٥٧MB» (256×256، أسرع ٤ مرات) و«جودة عالية ١٠٧MB» (DDColor 512×512). تختار من الشريط، وكل واحد يتحمّل مرة واحدة.</li>
       <li><b>تعبئة</b> — اضغط على أي منطقة مغلقة بالخطوط، تتلوّن كاملة بلونك.</li>
       <li><b>فرشاة</b> — للتعديل اليدوي والتفاصيل الصغيرة.</li>
       <li><b>قطّارة</b> — تسحب لون من الصورة نفسها.</li>
@@ -277,7 +313,7 @@ function loadImage(src){
     if(sat<0.12){
       setTimeout(()=>{
         try{ autoColor(); toast('لوّنته تلقائيًا — اضغط «تلوين تلقائي» مرة ثانية لألوان ثانية'); }catch(e){}
-        if(aiSession) setTimeout(()=>{ if(!aiBusy) aiColorize(); },400);   // النموذج محمّل: طبّق الذكاء الاصطناعي على طول
+        if(aiSession){ clearTimeout(aiAutoT); aiAutoT=setTimeout(()=>{ if(!aiBusy) aiColorize(); },400); }   // النموذج محمّل: طبّق الذكاء الاصطناعي على طول
       },120);
     }else{
       toast('الصورة ملوّنة أصلاً — تقدر تلوّن فوقها');
@@ -529,10 +565,26 @@ const AI_MODELS=[
 const AI_QS=new URLSearchParams(location.search);
 const AI_OVERRIDE=AI_QS.get('model')||'';
 const AI_SIZE=512;
-let ortLib=null, aiSession=null, aiBusy=false, aiAbort=null, lastAI=null, aiModelUrl='';
+let AI_OVERRIDE_LOCAL=null, aiKind='', aiAutoT=null;
+let ortLib=null, aiSession=null, aiBusy=false, aiAbort=null, lastAI=null, aiModelUrl='', aiModelBytes=null, aiStep='—', aiTimer=null;
+const aiErrInfo=[];
 let aiEP=['wasm'], aiBackend='', aiThreads=1;
 
 /* ---- model order: WebGPU likes fp16, plain WASM prefers the int8 (fastest on CPU) ---- */
+/* preset: 'light' = 256×256 single-channel Pix2Pix/U-Net (57MB), 'hq' = DDColor-tiny (107–130MB) */
+const AI_PRESETS={
+  light:{ kind:'light', label:'سريع ٥٧MB',
+    urls:[
+      'https://huggingface.co/alexcsl10/image-recolorization-dl/resolve/main/onnx/ft_pix2pix.onnx',
+      'https://huggingface.co/alexcsl10/image-recolorization-dl/resolve/main/onnx/ft_unet_resnet18.onnx'
+    ]},
+  hq:{ kind:'hq', label:'جودة عالية ١٠٧MB',
+    urls:[
+      'https://huggingface.co/toolsmonk/ddcolor-tiny/resolve/main/ddcolor_tiny_512_int8.onnx',
+      'https://huggingface.co/DVATRI/kolorizacia-models/resolve/main/ddcolor_tiny_mixed.onnx',
+      'https://huggingface.co/edgetools/ddcolor/resolve/main/ddcolor-tiny-fp16.onnx'
+    ]}
+};
 const AI_MODELS_GPU=[
   'https://huggingface.co/edgetools/ddcolor/resolve/main/ddcolor-tiny-fp16.onnx',
   'https://huggingface.co/DVATRI/kolorizacia-models/resolve/main/ddcolor_tiny_mixed.onnx',
@@ -566,11 +618,51 @@ function lumStar(r,g,b){
 
 function aiProgress(on,txt,frac,sub){
   const bar=$('aibar');
-  if(!on){ bar.classList.remove('on'); return; }
+  if(!on){ bar.classList.remove('on'); clearInterval(aiTimer); aiTimer=null; return; }
   bar.classList.add('on');
   $('aiTxt').textContent=txt;
   $('aiFill').style.width=Math.max(2,Math.min(100,Math.round((frac||0)*100)))+'%';
   $('aiSub').textContent=sub||'';
+  if(!aiTimer){
+    const t0=Date.now();
+    aiTimer=setInterval(()=>{
+      const el=Math.round((Date.now()-t0)/1000);
+      const sub2=($('aiSub').textContent||'').replace(/ · \d+ ث$/,'');
+      $('aiSub').textContent=sub2+' · '+el+' ث';
+    },1000);
+  }
+}
+
+function aiLog(step, detail){
+  aiErrInfo.push('· '+step+(detail?': '+detail:''));
+  if(aiErrInfo.length>40) aiErrInfo.shift();
+}
+
+function showAiError(err){
+  const body=$('aiErrBody');
+  const lines=[
+    'الخطوة: '+aiStep,
+    'المحرّك: '+(aiBackend||'—')+'   (EP: '+aiEP.join(', ')+')',
+    'النموذج: '+(aiModelUrl||'—'),
+    'الخطأ: '+((err&&(err.message||err.name))||err),
+    'الوقت: '+new Date().toLocaleString('ar'),
+    '',
+    'المتصفح: '+navigator.userAgent,
+    'الأنوية: '+navigator.hardwareConcurrency+'   WebGPU: '+(!!navigator.gpu)+'   SharedArrayBuffer: '+(typeof SharedArrayBuffer),
+    'العزل: '+self.crossOriginIsolated+'   الذاكرة: '+(navigator.deviceMemory||'?')+'GB',
+    'الصورة: '+(W&&H?W+'×'+H:'—'),
+    '',
+    'السجل:', ...aiErrInfo.slice(-12)
+  ];
+  body.textContent=lines.join('\n');
+  const box=$('aiErrLinks'); box.innerHTML='';
+  const urls=[].concat(AI_PRESETS.light.urls, AI_PRESETS.hq.urls);
+  urls.forEach(u=>{
+    const a=document.createElement('a'); a.href=u; a.target='_blank'; a.rel='noopener';
+    a.textContent=u.replace('https://huggingface.co/','');
+    box.appendChild(a);
+  });
+  $('aiErr').classList.add('on');
 }
 
 async function fetchModel(url){
@@ -621,7 +713,7 @@ async function aiColorize(){
     toast('التلوين الذكي يحتاج رابط https — افتح الموقع من GitHub Pages (الملف المحلي ما يسمح بتحميل النموذج)');
     return;
   }
-  aiBusy=true; $('aiBtn').disabled=true; $('aiBtn').classList.add('loading');
+  aiBusy=true; aiStep='البداية'; $('aiBtn').disabled=true; $('aiBtn').classList.add('loading');
   const t0=performance.now();
   try{
     if(!ortLib){
@@ -649,13 +741,20 @@ async function aiColorize(){
         aiProgress(true,'تحضير…',0.05,'لو أعدت تحميل الصفحة مرة، يصير أسرع ٢–٣ مرات (تسريع متعدد الأنوية)');
       }
     }
+    const wantKind=($('aiModelSel')&&$('aiModelSel').value)||'light';
+    if(aiKind && aiKind!==wantKind){ aiSession=null; aiKind=wantKind; }
     if(!aiSession){
-      const list = aiEP[0]==='webgpu' ? AI_MODELS_GPU : AI_MODELS_CPU;
-      const models = AI_OVERRIDE ? [AI_OVERRIDE].concat(list) : list;
+      const preset=AI_PRESETS[wantKind]; aiKind=wantKind;
+      const list = preset.urls;
+      const models = AI_OVERRIDE_LOCAL ? ['(local file)'] : (AI_OVERRIDE ? [AI_OVERRIDE].concat(list) : list);
+      aiKind=wantKind;
+      aiStep='تحميل/تشغيل النموذج';
       let lastErr=null;
       for(const url of models){
         try{
-          const bytes=await fetchModel(url);
+          aiLog('نموذج', url);
+          const bytes=AI_OVERRIDE_LOCAL||await fetchModel(url);
+          aiModelBytes=bytes; aiStep='إنشاء جلسة ONNX';
           aiProgress(true,'تشغيل النموذج…',0.95,'DDColor-tiny · '+aiBackend);
           let sess=null;
           try{
@@ -673,7 +772,7 @@ async function aiColorize(){
             }
             if(!sess) throw e;
           }
-          aiSession=sess; aiModelUrl=url;
+          aiSession=sess; aiModelUrl=AI_OVERRIDE_LOCAL?('ملف محلي ('+(bytes.length/1048576).toFixed(0)+'MB)'):url;
           break;
         }catch(e){ lastErr=e; console.warn('AI model failed:',url,e&&e.message); }
       }
@@ -683,21 +782,41 @@ async function aiColorize(){
       (aiEP[0]==='webgpu'?'':(aiThreads===1?' · بدون WebGPU يكون أبطأ (جرّب Chrome حديث)':'')));
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,20)));
 
-    /* feed: gray sRGB rebuilt from the L channel, 512x512, 0..1 */
-    const S=AI_SIZE;
+    const S = aiKind==='light' ? 256 : AI_SIZE;      // 256 للخفيف · 512 للجودة العالية
     const tmp=document.createElement('canvas'); tmp.width=S; tmp.height=S;
     const tc=tmp.getContext('2d',{willReadFrequently:true});
     tc.drawImage(base,0,0,S,S);
     const px=tc.getImageData(0,0,S,S).data;
-    const plane=S*S, input=new Float32Array(3*plane);
-    for(let p=0,i=0;p<plane;p++,i+=4){
-      const L=lumStar(px[i],px[i+1],px[i+2]);
-      const rgb=labToLin(L,0,0);
-      input[p]=enc(rgb[0]); input[p+plane]=enc(rgb[1]); input[p+2*plane]=enc(rgb[2]);
+    const plane=S*S;
+    let input, shape;
+    if(aiKind==='light'){
+      /* Pix2Pix/U-Net: قناة L واحدة، مطبَّعة إلى [-1,1] بـ L/50-1 */
+      input=new Float32Array(plane); shape=[1,1,S,S];
+      for(let p=0,i=0;p<plane;p++,i+=4) input[p]=lumStar(px[i],px[i+1],px[i+2])/50-1;
+    }else{
+      /* DDColor: ثلاث قنوات رمادية sRGB من قناة L، 0..1 */
+      input=new Float32Array(3*plane); shape=[1,3,S,S];
+      for(let p=0,i=0;p<plane;p++,i+=4){
+        const L=lumStar(px[i],px[i+1],px[i+2]);
+        const rgb=labToLin(L,0,0);
+        input[p]=enc(rgb[0]); input[p+plane]=enc(rgb[1]); input[p+2*plane]=enc(rgb[2]);
+      }
     }
     const feeds={};
-    feeds[aiSession.inputNames[0]]=new ortLib.Tensor('float32',input,[1,3,S,S]);
-    const out=await aiSession.run(feeds);
+    feeds[aiSession.inputNames[0]]=new ortLib.Tensor('float32',input,shape);
+    aiStep='استدعاء النموذج (inference)';
+    let out;
+    try{
+      out=await aiSession.run(feeds);
+    }catch(runErr){
+      aiLog('فشل التشغيل على '+aiEP.join('+'), runErr&&runErr.message);
+      if(aiEP[0]==='webgpu' && aiModelBytes){
+        aiEP=['wasm']; aiBackend='WASM ×'+aiThreads; ortLib.env.wasm.numThreads=aiThreads;
+        const st=$('aiStat'); if(st) st.textContent='AI: '+aiBackend;
+        aiSession=await ortLib.InferenceSession.create(aiModelBytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+        out=await aiSession.run(feeds);
+      } else throw runErr;
+    }
     const abT=out[aiSession.outputNames[0]];
 
     /* ── note on normalisation ── some DDColor exports normalise inside the graph, some (ImageNet mean/std) also inside;
@@ -705,33 +824,44 @@ async function aiColorize(){
     /* فحص المخرجات: نموذج سليم لازم يعطي تباين لوني (بدل استدعاء تجريبي مكلّف) */
     let m1=0,m2=0; const NL=abT.data.length;
     for(let i=0;i<NL;i+=37){ m1+=abT.data[i]; m2+=abT.data[i]*abT.data[i]; }
-    const CNT=Math.ceil(NL/37), mean=m1/CNT, sd=Math.sqrt(Math.max(0,m2/CNT-mean*mean));
-    if(!isFinite(sd) || sd<0.5){
-      aiSession=null;
+    const AB_SCALE = aiKind==='light' ? 128 : 1;     // مخرجات pix2pix مطبَّعة [-1,1]
+    const CNT=Math.ceil(NL/37), mean=m1/CNT, sd=Math.sqrt(Math.max(0,m2/CNT-mean*mean))*AB_SCALE;
+    aiLog('تباين اللون ab', 'sd='+sd.toFixed(2)+' ('+aiKind+')');
+    if(!isFinite(sd) || sd<0.05){
+      aiSession=null; aiStep='فحص مخرجات النموذج';
       throw new Error('flat model output (sd='+sd.toFixed(2)+')');
     }
+    /* لو النموذج طلّع لون خفيف (شائع في صفحات المانغا البيضاء) نرفعه تلقائيًا */
+    const aiGain = Math.min(4, Math.max(1, 4/sd));
     const dims=abT.dims||[1,2,S,S];
     const oh=dims[dims.length-2]||S, ow=dims[dims.length-1]||S;
     if(abT.data.length < 2*ow*oh) throw new Error('bad model output '+JSON.stringify(dims));
-    lastAI={ ab:new Float32Array(abT.data), S:ow, H:oh };
+    aiModelBytes=null;   // الجلسة تحتفظ بنسختها — نحرّر بايتات النموذج من الذاكرة
+    lastAI={ ab:new Float32Array(abT.data), S:ow, H:oh, gain:aiGain, scale:AB_SCALE };
     applyAI(true);
     aiProgress(false);
     const dt=Math.round(performance.now()-t0);
-    toast('تلوين ذكاء اصطناعي جاهز · '+dt+'ms · '+aiBackend);
+    toast('تلوين ذكاء اصطناعي جاهز · '+dt+'ms · '+aiBackend+(lastAI.gain>1.05?' · لون ×'+lastAI.gain.toFixed(1):''));
   }catch(e){
     aiProgress(false);
     console.warn('AI colorize failed:',e);
-    if(e && e.name==='AbortError') toast('ألغيت التحميل');
-    else toast('التلوين الذكي ما اشتغل — استخدمت التلوين العادي (جرّب مرة ثانية)');
+    if(e && e.name==='AbortError'){ toast('ألغيت التحميل'); }
+    else{
+      aiLog('فشل', (e&&e.message)||String(e));
+      toast('التلوين الذكي ما اشتغل — شوف التفاصيل');
+      showAiError(e);
+    }
   }finally{
     aiBusy=false; $('aiBtn').disabled=false; $('aiBtn').classList.remove('loading');
+    if($('aibar').classList.contains('on') && !aiBusy) aiProgress(false);
   }
 }
 
 /* composite the predicted chroma onto the original full-res luminance */
 function applyAI(fromFresh){
   if(!lastAI || !baseData) return;
-  const {ab,S}=lastAI, OS=lastAI.H||S, sat=+($('aiSat').value)/100;
+  const {ab,S}=lastAI, OS=lastAI.H||S;
+  const sat=(+($('aiSat').value)/100)*(lastAI.gain||1)*(lastAI.scale||1);
   const bOff=S*OS, img=aiCtx.createImageData(W,H), d=img.data, b=baseData.data;
   const scx=S/W, scy=OS/H;
   for(let y=0;y<H;y++){
@@ -757,7 +887,29 @@ function applyAI(fromFresh){
 $('openBtn').onclick=$('openBtn2').onclick=()=>fileIn.click();
 fileIn.onchange=e=>{const f=e.target.files[0]; if(!f) return; loadImage(URL.createObjectURL(f));};
 $('autoBtn').onclick=autoColor;
-$('aiBtn').onclick=aiColorize;
+$('aiBtn').onclick=()=>{ clearTimeout(aiAutoT); aiColorize(); };
+$('aiModelSel').onchange=()=>{ aiSession=null; lastAI=null; aiKind=''; toast('بنجرّب الموديل الثاني — أول مرة يحمّل مرة وحدة'); };
+$('aiErrClose').onclick=()=>$('aiErr').classList.remove('on');
+$('aiErrRetry').onclick=()=>{ $('aiErr').classList.remove('on'); aiColorize(); };
+$('aiErrCopy').onclick=()=>{
+  const t=$('aiErrBody').textContent;
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('انسخ ✅'),()=>{
+    const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast('انسخ ✅'); }catch(e){ toast('حدّد النص وانسخه يدويًا'); }
+    ta.remove();
+  });
+};
+$('modelFile').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const bytes=new Uint8Array(await f.arrayBuffer());
+    aiModelBytes=bytes; aiModelUrl='محلي: '+f.name; aiStep='تشغيل ملف محلي';
+    $('aiErr').classList.remove('on');
+    AI_OVERRIDE_LOCAL=bytes;
+    aiSession=null;
+    aiColorize();
+  }catch(err){ toast('ما قدرت أقرأ الملف'); }
+};
 $('aiCancel').onclick=()=>{ try{ aiAbort&&aiAbort.abort(); }catch(e){} aiProgress(false); };
 let aiSatT=null;
 $('aiSat').oninput=()=>{ if(!lastAI) return; clearTimeout(aiSatT); aiSatT=setTimeout(()=>applyAI(false),90); };
@@ -792,7 +944,9 @@ $('helpBtn').onclick=()=>$('help').classList.add('on');
 $('helpClose').onclick=()=>$('help').classList.remove('on');
 
 /* تسجيل Service Worker: يحقن COOP/COEP فيصير للـ WASM عدة أنوية (أسرع ٢–٣×) بعد أول تحميل */
-if('serviceWorker' in navigator && location.protocol!=='file:'){
+/* اختياري: ?mt=1 يفعّل Service Worker يحقن COOP/COEP فتصير أنوية متعددة للـ WASM.
+   مطفّي افتراضيًا لأن بعض المتصفحات ترفض طلبات خارجية تحت COEP. */
+if('serviceWorker' in navigator && location.protocol!=='file:' && AI_QS.get('mt')==='1'){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
 
