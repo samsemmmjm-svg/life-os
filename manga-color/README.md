@@ -18,6 +18,20 @@ Open `index.html` from any static host (it is published at
 
 Everything happens in the browser: the image never leaves the device.
 
+## AI engines
+
+| Preset | Model | Input | Size | Notes |
+| --- | --- | --- | --- | --- |
+| **سريع ٥٧MB** (default) | Pix2Pix / U-Net fine-tuned on COCO (`alexcsl10`) | `[1,1,256,256]`, L/50−1 | 57.6 MB | 4× fewer pixels than DDColor, best for phones |
+| **جودة عالية ١٠٧MB** | DDColor-tiny (ICCV 2023) | `[1,3,512,512]` grey sRGB 0..1 | 107–130 MB | sharper chroma, heavier |
+
+Both output Lab chroma, which is upsampled onto the **full-resolution luminance** of the source,
+then a chroma auto-gain lifts models that come back too neutral (common on white manga pages).
+
+If loading fails the app opens a diagnostics sheet with the failing step, the browser/backend
+facts, the model URLs (downloadable in a new tab) and a **local `.onnx` picker** so a model can be
+loaded from disk when the network is the problem.
+
 ## AI model
 
 - `https://huggingface.co/edgetools/ddcolor/resolve/main/ddcolor-tiny-fp16.onnx` (primary)
