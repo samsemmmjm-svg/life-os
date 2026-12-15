@@ -161,6 +161,7 @@ footer b{color:var(--txt);font-weight:700}
   <footer>
     <span id="info">لا توجد صورة</span>
     <div class="spacer"></div>
+    <span class="pill" id="aiStat" title="محرّك التلوين الذكي">AI: —</span>
     <span class="pill" id="modeLbl">أداة: تعبئة</span>
     <button class="zoom" id="zoomOut">−</button>
     <span id="zoomLbl" style="min-width:46px;text-align:center">100%</span>
@@ -526,9 +527,22 @@ const AI_MODELS=[
   'https://huggingface.co/toolsmonk/ddcolor-tiny/resolve/main/ddcolor_tiny_512_int8.onnx'
 ];
 const AI_QS=new URLSearchParams(location.search);
-if(AI_QS.get('model')) AI_MODELS.unshift(AI_QS.get('model'));
+const AI_OVERRIDE=AI_QS.get('model')||'';
 const AI_SIZE=512;
 let ortLib=null, aiSession=null, aiBusy=false, aiAbort=null, lastAI=null, aiModelUrl='';
+let aiEP=['wasm'], aiBackend='', aiThreads=1;
+
+/* ---- model order: WebGPU likes fp16, plain WASM prefers the int8 (fastest on CPU) ---- */
+const AI_MODELS_GPU=[
+  'https://huggingface.co/edgetools/ddcolor/resolve/main/ddcolor-tiny-fp16.onnx',
+  'https://huggingface.co/DVATRI/kolorizacia-models/resolve/main/ddcolor_tiny_mixed.onnx',
+  'https://huggingface.co/toolsmonk/ddcolor-tiny/resolve/main/ddcolor_tiny_512_int8.onnx'
+];
+const AI_MODELS_CPU=[
+  'https://huggingface.co/toolsmonk/ddcolor-tiny/resolve/main/ddcolor_tiny_512_int8.onnx',
+  'https://huggingface.co/DVATRI/kolorizacia-models/resolve/main/ddcolor_tiny_mixed.onnx',
+  'https://huggingface.co/edgetools/ddcolor/resolve/main/ddcolor-tiny-fp16.onnx'
+];
 
 const S2L=new Float64Array(256);
 for(let i=0;i<256;i++){ const c=i/255; S2L[i]= c<=0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055,2.4); }
@@ -542,9 +556,12 @@ function labToLin(L,a,b){
   const X=f(fx)*Xn, Y=f(fy), Z=f(fz)*Zn;
   return [3.2406*X-1.5372*Y-0.4986*Z, -0.9689*X+1.8758*Y+0.0415*Z, 0.0557*X-0.2040*Y+1.0570*Z];
 }
+/* L* from relative luminance, via a 4096-step table (no Math.cbrt in the per-pixel loop) */
+const L_OF_Y=new Float32Array(4097);
+for(let i=0;i<=4096;i++){ const Y=i/4096; L_OF_Y[i]= Y>0.008856 ? 116*Math.cbrt(Y)-16 : 903.3*Y; }
 function lumStar(r,g,b){
   const Y=0.2126*S2L[r]+0.7152*S2L[g]+0.0722*S2L[b];
-  return Y>0.008856 ? 116*Math.cbrt(Y)-16 : 903.3*Y;
+  return Y>=1 ? L_OF_Y[4096] : L_OF_Y[(Y*4096)|0];
 }
 
 function aiProgress(on,txt,frac,sub){
@@ -609,33 +626,61 @@ async function aiColorize(){
   try{
     if(!ortLib){
       aiProgress(true,'تشغيل محرّك الاستدلال…',0.02,'ONNX Runtime Web — يشتغل داخل متصفحك');
-      ortLib=await import('./ort/ort.wasm.min.mjs');
-      ortLib.env.wasm.wasmPaths=new URL('./ort/',document.baseURI).href;
-      ortLib.env.wasm.numThreads=1;
+      const base=new URL('./ort/',document.baseURI).href;
+      let gpu=false;
+      try{
+        if(navigator.gpu){
+          gpu = !!(await Promise.race([
+            navigator.gpu.requestAdapter(),
+            new Promise(r=>setTimeout(()=>r(null),1200))
+          ]));
+        }
+      }catch(e){ gpu=false; }
+      ortLib = await import(gpu ? './ort/ort.webgpu.min.mjs' : './ort/ort.wasm.min.mjs');
+      ortLib.env.wasm.wasmPaths = base;
       ortLib.env.logLevel='error';
+      const canThreads = (typeof SharedArrayBuffer!=='undefined') && navigator.hardwareConcurrency>1;
+      aiThreads = canThreads ? Math.min(4, navigator.hardwareConcurrency) : 1;
+      ortLib.env.wasm.numThreads = aiThreads;
+      aiEP = gpu ? ['webgpu','wasm'] : ['wasm'];
+      aiBackend = gpu ? 'WebGPU ⚡' : ('WASM ×'+aiThreads);
+      const st=$('aiStat'); if(st) st.textContent='AI: '+aiBackend;
+      if(!gpu && aiThreads===1 && 'serviceWorker' in navigator){
+        aiProgress(true,'تحضير…',0.05,'لو أعدت تحميل الصفحة مرة، يصير أسرع ٢–٣ مرات (تسريع متعدد الأنوية)');
+      }
     }
     if(!aiSession){
+      const list = aiEP[0]==='webgpu' ? AI_MODELS_GPU : AI_MODELS_CPU;
+      const models = AI_OVERRIDE ? [AI_OVERRIDE].concat(list) : list;
       let lastErr=null;
-      for(const url of AI_MODELS){
+      for(const url of models){
         try{
           const bytes=await fetchModel(url);
-          aiProgress(true,'تشغيل النموذج…',0.95,'DDColor-tiny · ConvNeXt-T');
-          const sess=await ortLib.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
-          // فحص سريع: النموذج لازم يطلّع تباين لوني حقيقي مو صفر
-          const probe=new Float32Array(3*AI_SIZE*AI_SIZE).fill(0.55);
-          const pr=await sess.run({[sess.inputNames[0]]:new ortLib.Tensor('float32',probe,[1,3,AI_SIZE,AI_SIZE])});
-          const pt=pr[sess.outputNames[0]].data;
-          let m=0, m2=0; const N=pt.length;
-          for(let i=0;i<N;i++){ m+=pt[i]; m2+=pt[i]*pt[i]; }
-          m/=N; const sd=Math.sqrt(Math.max(0,m2/N-m*m));
-          if(!isFinite(sd) || sd<0.5) throw new Error('flat model output (sd='+sd.toFixed(3)+')');
+          aiProgress(true,'تشغيل النموذج…',0.95,'DDColor-tiny · '+aiBackend);
+          let sess=null;
+          try{
+            sess=await ortLib.InferenceSession.create(bytes,{executionProviders:aiEP,graphOptimizationLevel:'all'});
+          }catch(e){
+            if(aiEP[0]==='webgpu'){                       // الجهاز ما يدعم WebGPU فعليًا
+              aiEP=['wasm']; aiBackend='WASM ×'+aiThreads;
+              ortLib.env.wasm.numThreads=aiThreads;
+              try{ sess=await ortLib.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'}); }
+              catch(e2){}
+            }
+            if(!sess && aiThreads>1){                     // لا SharedArrayBuffer => نرجع لنواة واحدة
+              aiThreads=1; aiBackend='WASM ×1'; ortLib.env.wasm.numThreads=1;
+              sess=await ortLib.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+            }
+            if(!sess) throw e;
+          }
           aiSession=sess; aiModelUrl=url;
           break;
         }catch(e){ lastErr=e; console.warn('AI model failed:',url,e&&e.message); }
       }
       if(!aiSession) throw (lastErr||new Error('model unavailable'));
     }
-    aiProgress(true,'تحليل الصورة…',0.96,'النموذج يقرأ الإضاءة ويتخيّل الألوان — الصورة ما تطلع من جهازك');
+    aiProgress(true,'تحليل الصورة…',0.96,'يشتغل على '+aiBackend+' — الصورة ما تطلع من جهازك'+
+      (aiEP[0]==='webgpu'?'':(aiThreads===1?' · بدون WebGPU يكون أبطأ (جرّب Chrome حديث)':'')));
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,20)));
 
     /* feed: gray sRGB rebuilt from the L channel, 512x512, 0..1 */
@@ -657,13 +702,22 @@ async function aiColorize(){
 
     /* ── note on normalisation ── some DDColor exports normalise inside the graph, some (ImageNet mean/std) also inside;
        both are fed plain 0..1 gray, so nothing else to do here. */
+    /* فحص المخرجات: نموذج سليم لازم يعطي تباين لوني (بدل استدعاء تجريبي مكلّف) */
+    let m1=0,m2=0; const NL=abT.data.length;
+    for(let i=0;i<NL;i+=37){ m1+=abT.data[i]; m2+=abT.data[i]*abT.data[i]; }
+    const CNT=Math.ceil(NL/37), mean=m1/CNT, sd=Math.sqrt(Math.max(0,m2/CNT-mean*mean));
+    if(!isFinite(sd) || sd<0.5){
+      aiSession=null;
+      throw new Error('flat model output (sd='+sd.toFixed(2)+')');
+    }
     const dims=abT.dims||[1,2,S,S];
     const oh=dims[dims.length-2]||S, ow=dims[dims.length-1]||S;
     if(abT.data.length < 2*ow*oh) throw new Error('bad model output '+JSON.stringify(dims));
     lastAI={ ab:new Float32Array(abT.data), S:ow, H:oh };
     applyAI(true);
     aiProgress(false);
-    toast('تلوين ذكاء اصطناعي جاهز · '+Math.round(performance.now()-t0)+'ms');
+    const dt=Math.round(performance.now()-t0);
+    toast('تلوين ذكاء اصطناعي جاهز · '+dt+'ms · '+aiBackend);
   }catch(e){
     aiProgress(false);
     console.warn('AI colorize failed:',e);
@@ -736,6 +790,11 @@ $('zoomIn').onclick=()=>{zoom=Math.min(4,zoom*1.25); resizeView();};
 $('zoomOut').onclick=()=>{zoom=Math.max(0.15,zoom/1.25); resizeView();};
 $('helpBtn').onclick=()=>$('help').classList.add('on');
 $('helpClose').onclick=()=>$('help').classList.remove('on');
+
+/* تسجيل Service Worker: يحقن COOP/COEP فيصير للـ WASM عدة أنوية (أسرع ٢–٣×) بعد أول تحميل */
+if('serviceWorker' in navigator && location.protocol!=='file:'){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
 
 /* drag & drop */
 const stage=$('stage');
