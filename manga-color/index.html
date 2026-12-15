@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Manga Color Studio — لوّن أي صورة</title>
+<style>
+:root{
+  --bg:#07080F; --panel:#0E1020; --panel2:#141833; --line:rgba(255,255,255,.12);
+  --txt:#EDEFFA; --dim:#8E93B4; --acc:#7C5CFF; --acc2:#22D3EE; --ok:#8BFFD0; --bad:#FF5C78;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif;overscroll-behavior:none}
+button{font-family:inherit}
+#app{display:flex;flex-direction:column;height:100%}
+
+/* header */
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,#0C0E1C,#090A14);flex:none;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;letter-spacing:.2px}
+.dot{width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 0 16px rgba(124,92,255,.8)}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--txt);padding:9px 14px;border-radius:11px;
+  font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.btn:hover{border-color:rgba(124,92,255,.6);background:var(--panel2)}
+.btn.primary{background:linear-gradient(135deg,#7C5CFF,#5B3BE0);border-color:transparent}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* toolbar */
+#bar{display:flex;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);
+  background:#0A0C18;flex:none;overflow-x:auto;scrollbar-width:none}
+#bar::-webkit-scrollbar{display:none}
+#swatches{display:flex;gap:7px;align-items:center}
+.sw{width:30px;height:30px;border-radius:9px;border:2px solid rgba(255,255,255,.25);cursor:pointer;flex:none;position:relative}
+.sw.on{border-color:#fff;box-shadow:0 0 0 3px rgba(124,92,255,.45)}
+.sw.reset{background:repeating-linear-gradient(45deg,#2a2f4a,#2a2f4a 4px,#1a1e33 4px,#1a1e33 8px);display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+.sep{width:1px;height:26px;background:var(--line);flex:none}
+.tool{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;font-weight:600;cursor:pointer;color:var(--txt);white-space:nowrap}
+.tool.on{background:linear-gradient(135deg,rgba(124,92,255,.35),rgba(34,211,238,.25));border-color:rgba(124,92,255,.7)}
+input[type=color]{width:34px;height:30px;border:2px solid rgba(255,255,255,.25);border-radius:9px;background:none;padding:0;cursor:pointer}
+
+/* canvas area */
+#stage{position:relative;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  background:
+    radial-gradient(600px 400px at 20% 0%,rgba(124,92,255,.12),transparent 65%),
+    radial-gradient(600px 400px at 90% 20%,rgba(34,211,238,.10),transparent 65%),
+    #05060C}
+#wrap{position:relative;box-shadow:0 30px 80px rgba(0,0,0,.6);border-radius:8px;overflow:hidden;line-height:0}
+canvas{display:block;max-width:100%;max-height:100%;background:#fff;touch-action:none;image-rendering:auto}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  text-align:center;padding:30px;pointer-events:none}
+#empty h2{margin:0;font-size:22px;font-weight:800}
+#empty p{margin:0;color:var(--dim);font-size:14px;max-width:420px;line-height:1.7}
+#empty .bigbtn{pointer-events:auto}
+#drop{position:absolute;inset:14px;border:2px dashed rgba(124,92,255,.55);border-radius:18px;display:none;
+  align-items:center;justify-content:center;font-size:18px;font-weight:700;background:rgba(124,92,255,.08);z-index:5}
+#drop.on{display:flex}
+
+/* footer / status */
+footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);background:#0A0C18;
+  font-size:12px;color:var(--dim);flex:none;flex-wrap:wrap}
+footer b{color:var(--txt);font-weight:700}
+.pill{padding:4px 9px;border-radius:99px;border:1px solid var(--line);font-size:11.5px}
+.zoom{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--txt);border-radius:8px;width:26px;height:26px;font-size:14px;line-height:1}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:70px;transform:translate(-50%,20px);background:#141833;border:1px solid var(--line);
+  padding:11px 18px;border-radius:12px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* help */
+#help{position:fixed;inset:0;background:rgba(4,5,10,.82);display:none;align-items:center;justify-content:center;padding:20px;z-index:60}
+#help.on{display:flex}
+#help .box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:520px;line-height:1.9;font-size:14px}
+#help h3{margin:0 0 10px;font-size:17px}
+#help ol{margin:0;padding-inline-start:20px;color:var(--dim)}
+#help li{margin-bottom:7px}
+#help b{color:var(--txt)}
+@media (max-width:560px){
+  .logo span{display:none}
+  header{padding:8px 10px;gap:7px}
+  .btn{padding:8px 11px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo"><span class="dot"></span><span>Manga Color Studio</span></div>
+    <div class="spacer"></div>
+    <button class="btn" id="openBtn">
+      <svg viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v10H4z"/></svg>فتح صورة
+    </button>
+    <button class="btn primary" id="autoBtn" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></svg>تلوين تلقائي
+    </button>
+    <button class="btn ghost" id="undoBtn" disabled title="تراجع">
+      <svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h9a6 6 0 010 12"/></svg>
+    </button>
+    <button class="btn" id="saveBtn" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>تنزيل
+    </button>
+    <button class="btn ghost" id="helpBtn" title="كيف يستخدم">؟</button>
+  </header>
+
+  <div id="bar">
+    <button class="tool on" id="tFill">تعبئة</button>
+    <button class="tool" id="tBrush">فرشاة</button>
+    <div class="sep"></div>
+    <div id="swatches"></div>
+    <input type="color" id="custom" value="#ffd9b8" title="لون مخصص">
+    <div class="sep"></div>
+    <select id="palSel" class="tool" title="باليت التلوين التلقائي">
+      <option value="anime">باليت أنمي</option>
+      <option value="warm">دافئ</option>
+      <option value="cool">بارد</option>
+      <option value="neon">نيون</option>
+    </select>
+    <div class="sep"></div>
+    <button class="tool" id="tEyedrop">قطّارة</button>
+    <button class="tool" id="tCompare">قبل / بعد</button>
+    <div class="sep"></div>
+    <span style="font-size:12px;color:var(--dim)">حجم الفرشاة</span>
+    <input type="range" id="bsize" min="4" max="80" value="22" style="width:90px">
+  </div>
+
+  <div id="stage">
+    <div id="wrap"><canvas id="view"></canvas></div>
+    <div id="empty">
+      <h2>اسحب صورة مانغا هنا… أو اختر من جهازك</h2>
+      <p>الخطوط تبقى كما هي — أنت تلوّن فوقها. فيه تلوين تلقائي بضغطة، وتعبئة مناطق، وفرشاة، وتنزيل PNG.</p>
+      <button class="btn primary bigbtn" id="openBtn2">اختر صورة</button>
+    </div>
+    <div id="drop">أفلت الصورة هنا</div>
+  </div>
+
+  <footer>
+    <span id="info">لا توجد صورة</span>
+    <div class="spacer"></div>
+    <span class="pill" id="modeLbl">أداة: تعبئة</span>
+    <button class="zoom" id="zoomOut">−</button>
+    <span id="zoomLbl" style="min-width:46px;text-align:center">100%</span>
+    <button class="zoom" id="zoomIn">+</button>
+  </footer>
+</div>
+
+<input type="file" id="file" accept="image/*" hidden>
+<div id="toast"></div>
+
+<div id="help">
+  <div class="box">
+    <h3>كيف تستخدمه</h3>
+    <ol>
+      <li><b>فتح صورة</b> — أي صورة مانغا (أبيض وأسود).</li>
+      <li><b>تلوين تلقائي</b> — يعطيك تلوين مبدئي بناءً على درجات الرمادي (بشرة / شعر / ملابس / خلفية).</li>
+      <li><b>تعبئة</b> — اضغط على أي منطقة مغلقة بالخطوط، تتلوّن كاملة بلونك.</li>
+      <li><b>فرشاة</b> — للتعديل اليدوي والتفاصيل الصغيرة.</li>
+      <li><b>قطّارة</b> — تسحب لون من الصورة نفسها.</li>
+      <li><b>قبل / بعد</b> — يخفي التلوين مؤقتًا للمقارنة.</li>
+      <li><b>تنزيل</b> — يصدّر PNG بالحجم الأصلي.</li>
+    </ol>
+    <p style="color:var(--dim);font-size:12.5px">كل شي يصير في متصفحك — ما تُرفع صورتك لأي سيرفر.</p>
+    <div style="text-align:left;margin-top:14px"><button class="btn" id="helpClose">تمام</button></div>
+  </div>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const view=$('view'), vctx=view.getContext('2d',{willReadFrequently:true});
+const fileIn=$('file');
+
+let W=0,H=0;
+let base=document.createElement('canvas');        // الخطوط (رمادي)
+let color=document.createElement('canvas');       // طبقة اللون (RGB)
+let bctx=base.getContext('2d',{willReadFrequently:true});
+let cctx=color.getContext('2d',{willReadFrequently:true});
+let baseData=null;                                 // Uint8ClampedArray
+let colorImg=null;                                 // ImageData للطبقة
+let history=[];
+let tool='fill', colorHex='#ffd9b8', brush=22, zoom=1, showColor=true, picking=false;
+
+/* ---------- palettes ---------- */
+const PALETTES={
+  anime:['#FFE0C2','#F7C9A3','#E8A87C','#C97B4A','#8B4A2B','#3B2A2A','#FFF3D6','#FFD7E0','#C9D8FF','#9FB4E8','#6E86C9','#5C6BD6','#E8E8F2','#B9BFD6','#7E86A8','#4A4F6B','#D8C7FF','#B49CFF','#8E7BFF','#5B3BE0','#CFEFE4','#8FE3C8','#41B79A','#1F7A63','#FFF0A8','#FFD86B','#E8A93A','#B87A1E'],
+  warm:['#FFF1DC','#F3D6B0','#DCAF80','#B57F4E','#7A4A28','#3A2318','#FFD9C9','#F2A98F','#D9785E','#B04A34','#FFE7A3','#F0C25C','#C8933A','#8A5E1E','#EDE3D2','#CBBBA1','#A2917A','#6E5F4C'],
+  cool:['#F2F6FF','#D6E0F5','#AFC0E0','#8496C4','#55689B','#2A3557','#E8ECFF','#B9C6F0','#8FA4E0','#5D74C0','#D9F4F8','#A5E3EE','#66C2D8','#2E8AA6','#E4E9F2','#C3CBDC','#96A1BA','#5E6884'],
+  neon:['#FFF0F6','#FFC2DC','#FF7FB0','#E03C86','#8A1450','#330B28','#D6F9FF','#8FE7FF','#33C6F0','#0E7FA8','#EAFFD9','#B6FF8F','#6BE033','#2A8A10','#F3E8FF','#C9A6FF','#9A6BFF','#5B2FD6']
+};
+const SWATCHES=['#FFE0C2','#F2B98D','#C77C4B','#8B4A2B','#2B2230','#FFFFFF','#9FB4E8','#4A5FB8','#FFD7E0','#FF5C78','#8BFFD0','#22D3EE','#B49CFF','#7C5CFF','#FFD86B','#8FE3C8'];
+let swatchEls=[];
+
+function buildSwatches(){
+  const box=$('swatches'); box.innerHTML='';
+  swatchEls=SWATCHES.map(c=>{
+    const d=document.createElement('div'); d.className='sw'; d.style.background=c; d.dataset.c=c;
+    d.onclick=()=>{colorHex=c; $('custom').value=c; syncSwatch();};
+    box.appendChild(d); return d;
+  });
+  const r=document.createElement('div'); r.className='sw reset'; r.textContent='⌫'; r.title='مسح اللون (شفاف)';
+  r.onclick=()=>{colorHex=null; syncSwatch();}; box.appendChild(r);
+  syncSwatch();
+}
+function syncSwatch(){
+  swatchEls.forEach(e=>e.classList.toggle('on',(e.dataset.c||'').toLowerCase()===(colorHex||'').toLowerCase()));
+}
+buildSwatches();
+$('custom').oninput=e=>{colorHex=e.target.value; syncSwatch();};
+syncSwatch();
+
+/* ---------- image loading ---------- */
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1800);}
+
+function loadImage(src){
+  const img=new Image();
+  img.onload=()=>{
+    W=img.naturalWidth; H=img.naturalHeight;
+    base.width=W; base.height=H; color.width=W; color.height=H;
+    bctx.drawImage(img,0,0);
+    // grayscale lines preserved
+    bctx.globalCompositeOperation='source-over';
+    cctx.clearRect(0,0,W,H);
+    baseData=bctx.getImageData(0,0,W,H);
+    colorImg=cctx.createImageData(W,H);
+    history=[]; updateHist();
+    resizeView();
+    $('empty').style.display='none';
+    $('autoBtn').disabled=false; $('saveBtn').disabled=false; $('undoBtn').disabled=true;
+    $('info').innerHTML=`<b>${W}×${H}</b>`;
+    compose();
+  };
+  img.onerror=()=>toast('ما قدرت أفتح الصورة');
+  img.src=src;
+}
+function resizeView(){
+  const stage=$('stage'), pad=28;
+  const aw=stage.clientWidth-pad, ah=stage.clientHeight-pad;
+  const s=Math.min(aw/W, ah/H)*zoom;
+  view.width=W; view.height=H;
+  view.style.width=(W*s)+'px'; view.style.height=(H*s)+'px';
+  $('zoomLbl').textContent=Math.round(zoom*100)+'%';
+  compose();
+}
+
+/* ---------- compositing ---------- */
+function compose(){
+  vctx.clearRect(0,0,view.width,view.height);
+  vctx.drawImage(base,0,0);
+  if(showColor && colorImg){
+    cctx.putImageData(colorImg,0,0);
+    vctx.globalCompositeOperation='multiply';
+    vctx.drawImage(color,0,0);
+    vctx.globalCompositeOperation='source-over';
+  }
+}
+function pushHistory(){
+  const snap=new Uint8ClampedArray(colorImg.data);
+  history.push(snap);
+  if(history.length>14) history.shift();
+  updateHist();
+}
+function updateHist(){ $('undoBtn').disabled=history.length===0; }
+function undo(){
+  const s=history.pop(); if(!s) return;
+  colorImg.data.set(s); compose(); updateHist();
+}
+
+/* ---------- auto color ---------- */
+function lumAt(i){
+  const d=baseData.data;
+  return (0.299*d[i]+0.587*d[i+1]+0.114*d[i+2])/255;
+}
+function autoColor(){
+  pushHistory();
+  const pal=PALETTES[$('palSel')?$('palSel').value:'anime'] || PALETTES.anime;
+  const d=colorImg.data, b=baseData.data, n=W*H;
+  for(let p=0,i=0;p<n;p++,i+=4){
+    const l=(0.299*b[i]+0.587*b[i+1]+0.114*b[i+2])/255;
+    let c;
+    if(l>0.93){ c=[255,255,255]; }                     // ورقة بيضاء
+    else if(l>0.80){ c=hx(pal[0]); }                   // بشرة فاتحة
+    else if(l>0.66){ c=hx(pal[1]); }
+    else if(l>0.52){ c=hx(pal[4]); }                   // ظل بشرة / ملابس فاتحة
+    else if(l>0.38){ c=hx(pal[9]); }                   // ملابس
+    else if(l>0.24){ c=hx(pal[13]); }                  // شعر غامق
+    else if(l>0.10){ c=hx(pal[17]); }
+    else { c=[20,20,26]; }
+    d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2]; d[i+3]=255;
+  }
+  compose(); toast('تلوين تلقائي جاهز — عدّل اللي تبغاه');
+}
+const hexCache={};
+function hx(h){ if(hexCache[h]) return hexCache[h];
+  const v=h.replace('#',''); const r=parseInt(v.slice(0,2),16),g=parseInt(v.slice(2,4),16),b=parseInt(v.slice(4,6),16);
+  const arr=[r,g,b]; hexCache[h]=arr; return arr; }
+
+/* ---------- fill ---------- */
+function fillAt(px,py,mode){
+  if(!baseData) return;
+  pushHistory();
+  const x=Math.floor(px), y=Math.floor(py);
+  if(x<0||y<0||x>=W||y>=H) return;
+  const b=baseData.data, d=colorImg.data;
+  const si=(y*W+x)*4;
+  const tl=(0.299*b[si]+0.587*b[si+1]+0.114*b[si+2])/255;
+  if(tl<0.18){ undo(); toast('هذي نقطة خط — جرّب داخل المنطقة'); return; }
+  const tol=0.20;
+  const visited=new Uint8Array(W*H);
+  const stack=[[x,y]];
+  const col=colorHex===null?[255,255,255]:hx(colorHex);
+  let filled=0;
+  while(stack.length){
+    const [cx,cy]=stack.pop();
+    if(cx<0||cy<0||cx>=W||cy>=H) continue;
+    const idx=cy*W+cx;
+    if(visited[idx]) continue; visited[idx]=1;
+    const i=idx*4;
+    const l=(0.299*b[i]+0.587*b[i+1]+0.114*b[i+2])/255;
+    if(l<0.18) continue;                    // خط
+    if(Math.abs(l-tl)>tol) continue;         // نغمة مختلفة
+    d[i]=col[0]; d[i+1]=col[1]; d[i+2]=col[2]; d[i+3]=255;
+    if(++filled>W*H*0.98) break;
+    stack.push([cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]);
+  }
+  compose();
+}
+function brushAt(px,py){
+  const x=Math.floor(px), y=Math.floor(py);
+  const r=brush/2;
+  const d=colorImg.data;
+  const col=colorHex===null?[255,255,255]:hx(colorHex);
+  for(let yy=Math.max(0,y-r); yy<Math.min(H,y+r); yy++){
+    for(let xx=Math.max(0,x-r); xx<Math.min(W,x+r); xx++){
+      if((xx-x)**2+(yy-y)**2>r*r) continue;
+      const i=(yy*W+xx)*4;
+      // لا ندهس الخطوط الغامقة
+      const l=(0.299*baseData.data[i]+0.587*baseData.data[i+1]+0.114*baseData.data[i+2])/255;
+      if(l<0.12) continue;
+      d[i]=col[0]; d[i+1]=col[1]; d[i+2]=col[2]; d[i+3]=255;
+    }
+  }
+  compose();
+}
+
+/* ---------- pointer ---------- */
+let drawing=false, lastPt=null;
+function pos(e){
+  const r=view.getBoundingClientRect();
+  const cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+  const cy=(e.touches?e.touches[0].clientY:e.clientY)-r.top;
+  return [cx*(W/r.width), cy*(H/r.height)];
+}
+view.addEventListener('pointerdown',e=>{
+  if(!baseData) return;
+  view.setPointerCapture(e.pointerId);
+  const [x,y]=pos(e);
+  if(picking){
+    const i=(Math.floor(y)*W+Math.floor(x))*4;
+    const d=colorImg.data;
+    if(d[i+3]){ colorHex='#'+[d[i],d[i+1],d[i+2]].map(v=>v.toString(16).padStart(2,'0')).join(''); $('custom').value=colorHex; syncSwatch(); toast('تم سحب اللون'); }
+    picking=false; setTool('fill'); return;
+  }
+  if(tool==='fill'){ fillAt(x,y); }
+  else { pushHistory(); drawing=true; lastPt=[x,y]; brushAt(x,y); }
+});
+view.addEventListener('pointermove',e=>{
+  if(!drawing) return;
+  const [x,y]=pos(e); brushAt(x,y); lastPt=[x,y];
+});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>view.addEventListener(ev,()=>{drawing=false;}));
+
+/* ---------- UI wiring ---------- */
+$('openBtn').onclick=$('openBtn2').onclick=()=>fileIn.click();
+fileIn.onchange=e=>{const f=e.target.files[0]; if(!f) return; loadImage(URL.createObjectURL(f));};
+$('autoBtn').onclick=autoColor;
+$('undoBtn').onclick=undo;
+$('saveBtn').onclick=()=>{
+  const out=document.createElement('canvas'); out.width=W; out.height=H;
+  const o=out.getContext('2d');
+  o.drawImage(base,0,0);
+  cctx.putImageData(colorImg,0,0);
+  o.globalCompositeOperation='multiply'; o.drawImage(color,0,0);
+  out.toBlob(bl=>{
+    const a=document.createElement('a'); a.href=URL.createObjectURL(bl);
+    a.download='colored-'+Date.now()+'.png'; a.click();
+    toast('تم التنزيل');
+  },'image/png');
+};
+$('tFill').onclick=()=>setTool('fill');
+$('tBrush').onclick=()=>setTool('brush');
+$('tEyedrop').onclick=()=>setTool('pick');
+$('tCompare').onclick=()=>{ showColor=!showColor; $('tCompare').classList.toggle('on',!showColor); compose(); };
+function setTool(t){
+  tool=t; picking=(t==='pick');
+  $('tFill').classList.toggle('on',t==='fill');
+  $('tBrush').classList.toggle('on',t==='brush');
+  $('tEyedrop').classList.toggle('on',t==='pick');
+  $('modeLbl').textContent='أداة: '+(t==='fill'?'تعبئة':t==='brush'?'فرشاة':'قطّارة');
+}
+$('bsize').oninput=e=>{brush=+e.target.value;};
+$('zoomIn').onclick=()=>{zoom=Math.min(4,zoom*1.25); resizeView();};
+$('zoomOut').onclick=()=>{zoom=Math.max(0.15,zoom/1.25); resizeView();};
+$('helpBtn').onclick=()=>$('help').classList.add('on');
+$('helpClose').onclick=()=>$('help').classList.remove('on');
+
+/* drag & drop */
+const stage=$('stage');
+['dragenter','dragover'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('on');}));
+['dragleave','drop'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('on');}));
+stage.addEventListener('drop',e=>{
+  const f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(!f) return;
+  loadImage(URL.createObjectURL(f));
+});
+window.addEventListener('resize',()=>{ if(W) resizeView(); });
+
+/* paste from clipboard */
+window.addEventListener('paste',e=>{
+  const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
+  if(it) loadImage(URL.createObjectURL(it.getAsFile()));
+});
+
+/* demo: load a generated sample so the page isn't empty on first open */
+function demo(){
+  const c=document.createElement('canvas'); c.width=800; c.height=1130;
+  const x=c.getContext('2d');
+  x.fillStyle='#fff'; x.fillRect(0,0,800,1130);
+  // simple manga-ish frame grid + shapes so the tool can be tried instantly
+  x.strokeStyle='#111'; x.lineWidth=5;
+  x.strokeRect(40,40,720,420); x.strokeRect(40,480,350,610); x.strokeRect(410,480,350,610);
+  // head
+  x.beginPath(); x.arc(400,220,130,0,7); x.fillStyle='#e9e9e9'; x.fill(); x.stroke();
+  // hair mass
+  x.beginPath(); x.arc(400,180,135,Math.PI*1.05,Math.PI*1.95); x.lineWidth=0; x.fillStyle='#3a3a3a'; x.fill();
+  // eyes
+  x.fillStyle='#111'; x.beginPath(); x.ellipse(350,230,16,26,0,0,7); x.fill();
+  x.beginPath(); x.ellipse(455,230,16,26,0,0,7); x.fill();
+  x.lineWidth=5; x.strokeStyle='#111';
+  x.beginPath(); x.moveTo(330,290); x.quadraticCurveTo(400,330,470,290); x.stroke();
+  // body
+  x.beginPath(); x.moveTo(400,350); x.lineTo(400,470); x.stroke();
+  x.beginPath(); x.moveTo(250,460); x.lineTo(400,370); x.lineTo(550,460); x.stroke();
+  x.fillStyle='#dcdcdc'; x.beginPath(); x.moveTo(280,470); x.lineTo(520,470); x.lineTo(560,1080); x.lineTo(240,1080); x.closePath(); x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(280,470); x.lineTo(520,470); x.lineTo(540,640); x.lineTo(260,640); x.closePath(); x.fillStyle='#b9b9b9'; x.fill(); x.stroke();
+  loadImage(c.toDataURL('image/png'));
+}
+demo();
+})();
+</script>
+</body>
+</html>
