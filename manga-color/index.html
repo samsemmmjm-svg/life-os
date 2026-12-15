@@ -155,7 +155,7 @@ footer b{color:var(--txt);font-weight:700}
     <h3>كيف تستخدمه</h3>
     <ol>
       <li><b>فتح صورة</b> — أي صورة مانغا (أبيض وأسود).</li>
-      <li><b>تلوين تلقائي</b> — يعطيك تلوين مبدئي بناءً على درجات الرمادي (بشرة / شعر / ملابس / خلفية).</li>
+      <li><b>تلوين تلقائي</b> — أول ما تفتح صورة أبيض وأسود، تلوّن نفسها: يفصل المناطق عند الخطوط ويعطي كل واحدة لونها (بشرة / شعر / ملابس / خلفية). اضغط الزر مرة ثانية لألوان مختلفة.</li>
       <li><b>تعبئة</b> — اضغط على أي منطقة مغلقة بالخطوط، تتلوّن كاملة بلونك.</li>
       <li><b>فرشاة</b> — للتعديل اليدوي والتفاصيل الصغيرة.</li>
       <li><b>قطّارة</b> — تسحب لون من الصورة نفسها.</li>
@@ -231,6 +231,20 @@ function loadImage(src){
     $('autoBtn').disabled=false; $('saveBtn').disabled=false; $('undoBtn').disabled=true;
     $('info').innerHTML=`<b>${W}×${H}</b>`;
     compose();
+    // لو الصورة أبيض وأسود (خطوط مانغا) لوّنها على طول
+    const dd=baseData.data, step=Math.max(4, Math.floor((W*H)/40000))*4;
+    let satSum=0, cnt=0;
+    for(let i=0;i<dd.length;i+=step){
+      const r=dd[i],g=dd[i+1],b=dd[i+2];
+      const mx=Math.max(r,g,b), mn=Math.min(r,g,b);
+      satSum += mx>8 ? (mx-mn)/mx : 0; cnt++;
+    }
+    const sat=cnt?satSum/cnt:0;
+    if(sat<0.12){
+      setTimeout(()=>{ try{ autoColor(); toast('لوّنته تلقائيًا — اضغط «تلوين تلقائي» مرة ثانية لألوان ثانية'); }catch(e){} },120);
+    }else{
+      toast('الصورة ملوّنة أصلاً — تقدر تلوّن فوقها');
+    }
   };
   img.onerror=()=>toast('ما قدرت أفتح الصورة');
   img.src=src;
@@ -268,34 +282,126 @@ function undo(){
   colorImg.data.set(s); compose(); updateHist();
 }
 
-/* ---------- auto color ---------- */
-function lumAt(i){
-  const d=baseData.data;
-  return (0.299*d[i]+0.587*d[i+1]+0.114*d[i+2])/255;
-}
-function autoColor(){
-  pushHistory();
-  const pal=PALETTES[$('palSel')?$('palSel').value:'anime'] || PALETTES.anime;
-  const d=colorImg.data, b=baseData.data, n=W*H;
-  for(let p=0,i=0;p<n;p++,i+=4){
-    const l=(0.299*b[i]+0.587*b[i+1]+0.114*b[i+2])/255;
-    let c;
-    if(l>0.93){ c=[255,255,255]; }                     // ورقة بيضاء
-    else if(l>0.80){ c=hx(pal[0]); }                   // بشرة فاتحة
-    else if(l>0.66){ c=hx(pal[1]); }
-    else if(l>0.52){ c=hx(pal[4]); }                   // ظل بشرة / ملابس فاتحة
-    else if(l>0.38){ c=hx(pal[9]); }                   // ملابس
-    else if(l>0.24){ c=hx(pal[13]); }                  // شعر غامق
-    else if(l>0.10){ c=hx(pal[17]); }
-    else { c=[20,20,26]; }
-    d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2]; d[i+3]=255;
-  }
-  compose(); toast('تلوين تلقائي جاهز — عدّل اللي تبغاه');
-}
+/* ---------- auto color (region based) ---------- */
 const hexCache={};
 function hx(h){ if(hexCache[h]) return hexCache[h];
   const v=h.replace('#',''); const r=parseInt(v.slice(0,2),16),g=parseInt(v.slice(2,4),16),b=parseInt(v.slice(4,6),16);
   const arr=[r,g,b]; hexCache[h]=arr; return arr; }
+
+const THEMES={
+  anime:{paper:[255,255,255], bg:['#FFFFFF','#F2F6FF','#FFF6E8'],
+    skin:['#FFE0C2','#F7C9A3','#E8A87C'],
+    hair:['#2B2230','#3A2A33','#332A3F','#2A2A33'],
+    cloth:['#5C6BD6','#E8547C','#41B79A','#9FB4E8','#B49CFF','#E8A93A','#7E86A8','#C97B4A','#4A5FB8','#8FE3C8']},
+  warm:{paper:[255,255,255], bg:['#FFFFFF','#FFF6E8','#FFEFE2'],
+    skin:['#FFE7CF','#F2C69C','#D99A6C'],
+    hair:['#2B1B12','#3A2318','#33241A','#2E221C'],
+    cloth:['#B04A34','#D9785E','#C8933A','#8A5E1E','#6E5F4C','#E8A93A','#A2917A','#F0C25C','#7A4A28','#CBBBA1']},
+  cool:{paper:[255,255,255], bg:['#FFFFFF','#F2F6FF','#EAF2FF'],
+    skin:['#FFE3D3','#F3C3A8','#D9A183'],
+    hair:['#1E2740','#2A3557','#252F4A','#20303A'],
+    cloth:['#55689B','#5D74C0','#2E8AA6','#66C2D8','#8496C4','#96A1BA','#A5E3EE','#44557F','#C3CBDC','#8FA4E0']},
+  neon:{paper:[255,255,255], bg:['#FFFFFF','#F6F0FF','#EFFBFF'],
+    skin:['#FFE0D0','#F5BFA6','#E09A7E'],
+    hair:['#330B28','#3A1030','#2A0B33','#0E2A3A'],
+    cloth:['#E03C86','#FF7FB0','#33C6F0','#6BE033','#9A6BFF','#0E7FA8','#C9A6FF','#8FE7FF','#B6FF8F','#FFC2DC']}
+};
+
+let lastAuto=null, autoSeed=0;
+function autoColor(){
+  if(!baseData) return;
+  const t0=performance.now();
+  pushHistory();
+  autoSeed++;
+  const key=(($('palSel')&&$('palSel').value)||'anime');
+  const th=THEMES[key]||THEMES.anime;
+  const d=colorImg.data, n=W*H;
+
+  /* --- segment on a downscaled copy (fast, phone friendly) --- */
+  const MAXD=1000;
+  const sc=Math.min(1, MAXD/Math.max(W,H));
+  const sw=Math.max(1,Math.round(W*sc)), sh=Math.max(1,Math.round(H*sc));
+  const tmp=document.createElement('canvas'); tmp.width=sw; tmp.height=sh;
+  const tctx=tmp.getContext('2d',{willReadFrequently:true});
+  tctx.drawImage(base,0,0,sw,sh);
+  const S=tctx.getImageData(0,0,sw,sh).data;
+  const sn=sw*sh;
+  const lum=new Float32Array(sn), ink=new Uint8Array(sn);
+  for(let p=0,i=0;p<sn;p++,i+=4){
+    const l=(0.299*S[i]+0.587*S[i+1]+0.114*S[i+2])/255;
+    lum[p]=l; if(l<0.34) ink[p]=1;
+  }
+  const label=new Int32Array(sn).fill(-1);
+  const stack=new Int32Array(sn);
+  const regions=[];
+  for(let p=0;p<sn;p++){
+    if(ink[p]||label[p]>=0) continue;
+    const id=regions.length; let sp=0;
+    stack[sp++]=p; label[p]=id;
+    let area=0,sumL=0,sx=0,sy=0,minX=sw,maxX=0,minY=sh,maxY=0,border=0;
+    while(sp>0){
+      const q=stack[--sp], x=q%sw, y=(q-x)/sw;
+      area++; sumL+=lum[q]; sx+=x; sy+=y;
+      if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+      if(x===0||y===0||x===sw-1||y===sh-1) border=1;
+      if(x>0){const r=q-1; if(!ink[r]&&label[r]<0){label[r]=id; stack[sp++]=r;}}
+      if(x<sw-1){const r=q+1; if(!ink[r]&&label[r]<0){label[r]=id; stack[sp++]=r;}}
+      if(y>0){const r=q-sw; if(!ink[r]&&label[r]<0){label[r]=id; stack[sp++]=r;}}
+      if(y<sh-1){const r=q+sw; if(!ink[r]&&label[r]<0){label[r]=id; stack[sp++]=r;}}
+    }
+    regions.push({id,area,meanL:sumL/area,cx:sx/area,cy:sy/area,border,
+      w:maxX-minX+1,hh:maxY-minY+1});
+  }
+
+  /* --- decide a colour per region --- */
+  const minA=Math.max(6, sn*0.00003);
+  const big=regions.slice().sort((a,b)=>b.area-a.area);
+  const rank=new Map(); big.forEach((r,i)=>rank.set(r.id,i));
+  const pick=(arr,seed)=>hx(arr[Math.abs(seed)%arr.length]);
+  const rc=new Array(regions.length).fill(null);
+  for(const r of regions){
+    const relA=r.area/sn, relY=(r.cy)/sh, relX=r.cx/sw;
+    const ar=r.w/(r.hh||1);
+    if(r.area<minA){ rc[r.id]=[252,252,252]; continue; }              // بقش/ضجيج
+    if(r.meanL>0.995 && r.area>sn*0.5){ rc[r.id]=[255,255,255]; continue; }
+    // ورقة / حدود البانلات: ساطعة جدًا وملاصقة للحافة
+    if(r.border && r.meanL>0.78 && relA>0.05){ rc[r.id]=hx(th.bg[0]); continue; }
+    // خطوط الحبر: نتركها بيضاء فالضرب يعطينا الأسود الأصلي
+    if(r.meanL<0.22){ rc[r.id]=[255,255,255]; continue; }
+    // شعر: غامق وفوق
+    if(!r.border && r.meanL<0.60 && relY<0.70 && relA>0.0015){
+      rc[r.id]=pick(th.hair, r.id*5+rank.get(r.id)+autoSeed); continue;
+    }
+    // بشرة: منطقة داخلية متوسطة/فاتحة، شكل أقرب للدائرة، في أي مكان تقريبًا
+    if(!r.border && r.meanL>=0.58 && relA>0.0006 && relA<0.16 &&
+       relY>0.02 && relY<0.97 && ar>0.35 && ar<2.8){
+      rc[r.id]=pick(th.skin, r.id*3+Math.round(relY*5)+autoSeed); continue;
+    }
+    if(r.meanL>0.96){ rc[r.id]=hx(th.bg[1]); continue; }
+    // خطوط/شرائح طويلة رقيقة (خصل شعر، حروف صوتية) — لون غامق محايد بدل قوس قزح
+    const fill=r.area/(r.w*(r.hh||1));
+    if((fill<0.28 && relA<0.20) || ((ar>3.2||ar<0.32) && relA<0.05)){
+      rc[r.id]=pick(th.hair, r.id*11); continue; }
+    // ملابس وكل الباقي
+    rc[r.id]=pick(th.cloth, r.id*7+Math.round(relX*11)+rank.get(r.id)+autoSeed*5);
+  }
+  // المناطق المحيطة بلا لون (حافة الشقوق) نمرّرها لأقرب منطقة كبيرة
+  for(const r of regions){ if(!rc[r.id]) rc[r.id]=[255,255,255]; }
+
+  /* --- paint the colour layer at full resolution --- */
+  for(let y=0,i=0;y<H;y++){
+    const syi=Math.min(sh-1, (y*sh/H)|0);
+    for(let x=0;x<W;x++,i+=4){
+      const sxi=Math.min(sw-1, (x*sw/W)|0);
+      const q=syi*sw+sxi, id=label[q];
+      const c = id>=0 ? rc[id] : [255,255,255];
+      d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2]; d[i+3]=255;
+    }
+  }
+  compose();
+  const ms=Math.round(performance.now()-t0);
+  toast(`تلوين تلقائي جاهز · ${regions.length} منطقة · ${ms}ms — عدّل اللي تبغاه`);
+}
 
 /* ---------- fill ---------- */
 function fillAt(px,py,mode){
