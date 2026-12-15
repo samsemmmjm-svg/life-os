@@ -8,6 +8,7 @@ on:
       - 'wirdi/**'
       - 'game/**'
       - 'manga-color/**'
+      - 'meme-muscles/**'
       - '.github/workflows/wirdi-pages.yml'
   workflow_dispatch:
 
@@ -33,12 +34,13 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
-      - name: Assemble site (wirdi + game + manga-color)
+      - name: Assemble site (wirdi + game + manga-color + meme-muscles)
         run: |
-          mkdir -p site/game site/manga-color
+          mkdir -p site/game site/manga-color site/meme-muscles
           cp -R wirdi/. site/
           cp game/DRAGON_BALL_PIXEL_WARRIORS.html site/game/index.html
           cp -R manga-color/. site/manga-color/
+          cp -R meme-muscles/. site/meme-muscles/
           ls -R site | head -40
       - uses: actions/upload-pages-artifact@v3
         with:
