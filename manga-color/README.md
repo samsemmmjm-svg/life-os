@@ -30,6 +30,19 @@ Licence: Apache-2.0 (DDColor, © Xiaoyang Kang et al.).
 
 Override the model for testing with `?model=<url>`.
 
+## Speed
+
+| Lever | Effect |
+| --- | --- |
+| **WebGPU** execution provider (auto-detected, falls back to WASM) | typically 5–15× faster than single-threaded WASM |
+| **Multi-threaded WASM** — `sw.js` injects `COOP`/`COEP` (GitHub Pages can't send headers, a service worker can) | 2–3× on CPU, effective from the second page load |
+| **int8 model first on CPU** (\`toolsmonk\`), fp16 first on GPU | less memory traffic where it matters |
+| No separate probe inference — the real output is validated | removes one whole 512×512 forward pass |
+| LUT-based L\* / sRGB conversion in the composite loop | keeps the full-resolution composite under a second |
+
+The model itself is the floor: DDColor-tiny at 512×512 is a few seconds on a phone GPU and
+tens of seconds on a single WASM core. The footer pill shows which backend is live (`AI: WebGPU ⚡` / `AI: WASM ×4`).
+
 ## Local dev
 
 `dev/dummy-ddcolor.onnx` is a 480-byte stand-in with the same input/output signature
