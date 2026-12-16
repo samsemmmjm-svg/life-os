@@ -29,12 +29,13 @@ npx skills sync -a claude     # أو -a '*' لكل الوكلاء، و--copy ل�
 
 > إذا لمست المهمة مجالًا لمهارة مثبتة، اقرأ `.agents/skills/<name>/SKILL.md` قبل أن تبدأ، واتبع خطواته.
 
-المهارتان المثبّتتان الآن:
+المهارات المثبّتة الآن:
 
 | المهارة | تُستدعى عندما | الملف |
 |---------|---------------|-------|
 | **`find-skills`** | يسأل المستخدم «هل توجد مهارة لهذا؟»، أو يريد توسيع قدرات الوكيل، أو «كيف أفعل X» لمهمة شائعة | `.agents/skills/find-skills/SKILL.md` |
 | **`vercel-react-best-practices`** | كتابة أو مراجعة أو إعادة هيكلة كود React، أو تحسين حزمة/إعادة رسم/أداء | `.agents/skills/vercel-react-best-practices/SKILL.md` |
+| **`spicyapi`** | تكامل SpicyAPI أو عمليات API، بطلب صريح فقط؛ اقرأ سياسة المشروع المحلية قبل أي اتصال أو رفع أو توليد | `.agents/skills/spicyapi/SKILL.md` و`.agents/skills/spicyapi/LOCAL-POLICY.md` |
 
 ### find-skills داخل هذه البيئة
 
