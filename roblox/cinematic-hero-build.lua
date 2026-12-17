@@ -267,7 +267,6 @@ end
 local hero = scene:WaitForChild("Hero")
 local halo = scene:WaitForChild("Halo")
 local core = scene:WaitForChild("Core")
-local ringsFolder = scene:WaitForChild("Rings")
 local beams = scene:WaitForChild("Beams")
 local glow = scene:WaitForChild("GroundGlow")
 
