@@ -13,6 +13,13 @@
       "skillPath": "skills/react-best-practices/SKILL.md",
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"
+    },
+    "spicyapi": {
+      "commit": "25fdb0531d5a0a968e955b46b319d76a34340d5c",
+      "computedHash": "857739de168202f5e3cc36e2181804c6be94bbed896a8b3b84d1d4fd5ed30a9b",
+      "skillPath": "skills/spicyapi/SKILL.md",
+      "source": "spicyapi-ai/spicy-skill",
+      "sourceType": "github"
     }
   },
   "version": 2
