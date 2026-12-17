@@ -45,7 +45,7 @@ for i = 1, 56 do
 	local seg = part("RingSeg" .. i, V(1.1, 0.25, 2.6),
 		V(math.cos(a) * 15, 0.2, math.sin(a) * 15), C(255, 186, 60), Enum.Material.Neon)
 	seg.CFrame = CF(V(math.cos(a) * 15, 0.2, math.sin(a) * 15)) * CFrame.Angles(0, -a, 0)
-	seg.Transparency = 0.2
+	seg.Transparency = 0.45
 end
 
 -- أعمدة
@@ -63,13 +63,36 @@ for i = 1, 8 do
 end
 
 -- إضاءة
-Lighting.ClockTime = 0.3
-Lighting.Brightness = 1
+Lighting.ClockTime = 0.4
+Lighting.Brightness = 1.2
 Lighting.GlobalShadows = true
-Lighting.EnvironmentDiffuseScale = 0.35
-Lighting.EnvironmentSpecularScale = 0.4
-Lighting.Ambient = C(16, 18, 30)
-Lighting.OutdoorAmbient = C(22, 24, 40)
+Lighting.EnvironmentDiffuseScale = 0.4
+Lighting.EnvironmentSpecularScale = 0.45
+Lighting.Ambient = C(52, 50, 64)
+Lighting.OutdoorAmbient = C(40, 40, 56)
+
+local function stageLight(name, pos, color, brightness, range)
+	if stage:FindFirstChild(name) then return end
+	local holder = Instance.new("Part")
+	holder.Name = name
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(1, 1, 1)
+	holder.Position = pos
+	holder.Parent = stage
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Brightness = brightness
+	l.Range = range
+	l.Shadows = false
+	l.Parent = holder
+end
+stageLight("FillLight", V(2, 10, 13), C(210, 225, 255), 1.8, 45)
+stageLight("RimLightBack", V(0, 9, -11), C(255, 190, 90), 2.2, 45)
+stageLight("RimLightLeft", V(-12, 7, 4), C(120, 170, 255), 1.2, 35)
 
 local function ensure(class, name)
 	local found = Lighting:FindFirstChild(name)
