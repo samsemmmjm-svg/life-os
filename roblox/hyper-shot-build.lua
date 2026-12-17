@@ -222,7 +222,7 @@ end
 
 local function spectatorSpot(index)
 	local angle = (index / 6) * math.pi * 2
-	return CFrame.new(math.cos(angle) * 6, 8, 64)
+	return CFrame.new(math.cos(angle) * 6, 10.5, 64)
 end
 
 local function aliveCount()
