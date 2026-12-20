@@ -135,3 +135,74 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:85;font-size:10px;
   letter-spacing:.24em;color:#cfe9ff;background:rgba(3,12,20,.92);border:1px solid rgba(110,190,230,.3);
   padding:8px 15px}
+
+/* ───────────── toast / subtitle states actually used by the UI ───────────── */
+.hud-toasts .toast-item{opacity:1;transform:none;animation:toastIn .32s ease-out both}
+.hud-toasts .toast-item.out{opacity:0;transform:translateY(-6px);transition:opacity .35s,transform .35s}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.hud-sub.on{opacity:1}
+
+/* ───────────── touch controls ───────────── */
+#touch{position:fixed;inset:0;z-index:46;display:none;touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#touch.show{display:block}
+#stick{position:absolute;left:22px;bottom:calc(24px + env(safe-area-inset-bottom));
+  width:132px;height:132px;border-radius:50%;display:none;pointer-events:none;
+  border:1px solid rgba(130,200,235,.22);
+  background:radial-gradient(circle,rgba(36,96,130,.22),rgba(4,14,22,.34))}
+#stick.on{display:block}
+#stickKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;
+  border-radius:50%;border:1px solid rgba(160,225,255,.55);
+  background:radial-gradient(circle at 35% 30%,rgba(160,230,255,.6),rgba(26,84,112,.5));
+  box-shadow:0 0 22px rgba(80,190,255,.25);will-change:transform}
+#touch .pads{position:absolute;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));
+  display:grid;grid-template-columns:74px 86px;grid-template-rows:74px 86px;gap:10px;
+  justify-items:center;align-items:center}
+.tbtn{font-family:var(--font);font-size:10px;letter-spacing:.16em;color:#cfe9ff;
+  background:rgba(6,20,30,.6);border:1px solid rgba(130,200,235,.32);border-radius:50%;
+  width:74px;height:74px;touch-action:none;padding:0;
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.tbtn.big{width:86px;height:86px;font-size:11px;grid-column:2;grid-row:2;
+  border-color:rgba(140,215,255,.5);background:rgba(10,44,64,.62)}
+#tRun{grid-column:1;grid-row:2}
+#tLamp{grid-column:2;grid-row:1}
+#tCrouch{grid-column:1;grid-row:1}
+.tbtn:active,.tbtn.on{background:rgba(46,150,200,.62);border-color:var(--cyan);color:#03151d}
+#tPause{position:absolute;right:16px;top:calc(12px + env(safe-area-inset-top));
+  width:46px;height:46px;border-radius:50%;font-size:13px;letter-spacing:0;
+  background:rgba(4,14,22,.62);border:1px solid rgba(130,200,235,.28);color:#9fc4dc}
+body.touch .hud-prompt kbd{display:none}
+
+/* ───────────── small screens / phones ───────────── */
+@media (pointer:coarse), (max-width:780px){
+  #menu{padding:calc(24px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}
+  .brand h1{font-size:clamp(30px,9vw,54px);letter-spacing:.1em}
+  .kicker{font-size:8px;letter-spacing:.3em}
+  .tagline{font-size:11px}
+  .actions button{padding:15px 2px;font-size:11px;letter-spacing:.24em;min-height:46px}
+  .actions .cta{font-size:11px;letter-spacing:.28em;padding:16px 22px}
+
+  .hud-obj{max-width:56vw;top:calc(12px + env(safe-area-inset-top));left:14px}
+  .hud-obj .lbl{font-size:8px}
+  #objective{font-size:11.5px;line-height:1.45;margin-top:5px}
+  .hud-bars{bottom:auto;left:auto;right:16px;top:calc(56px + env(safe-area-inset-top));
+    gap:8px;align-items:flex-end}
+  .hud-bars .lbl{font-size:8px}
+  .track{width:88px;height:2px;margin-top:5px}
+  .hud-cards{bottom:auto;right:16px;top:calc(112px + env(safe-area-inset-top))}
+  .card{width:20px;height:26px}
+  .hud-prompt{bottom:34%;font-size:10px;letter-spacing:.16em;padding:7px 12px}
+  .hud-toasts{top:calc(150px + env(safe-area-inset-top));width:84vw}
+  .hud-toasts .toast-item{font-size:9px;text-align:center;line-height:1.5}
+  .hud-sub{bottom:30%;font-size:11.5px;line-height:1.7;max-width:88vw}
+  .hud-vignette{background:radial-gradient(ellipse at center,transparent 46%,rgba(0,0,0,.6) 100%)}
+
+  #drawer{width:100%;max-width:100%}
+  .drawer-head{padding:calc(18px + env(safe-area-inset-top)) 20px 14px}
+  #drawerBody{padding:4px 20px 20px}
+  .settings .row{font-size:10px}
+  #perf{font-size:9px;max-width:70vw}
+  .screen.dim{padding:calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom))}
+  #over h2{font-size:clamp(22px,7vw,34px)}
+  .over-text{font-size:11.5px}
+}

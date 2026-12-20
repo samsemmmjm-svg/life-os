@@ -15,7 +15,7 @@ npm run build    # static output in dist/
 npm test         # 120 assertions, no browser needed
 ```
 
-## Controls
+## Controls — desktop
 
 | Key | Action |
 |---|---|
@@ -26,6 +26,19 @@ npm test         # 120 assertions, no browser needed
 | `E` | interact — doors, terminals, valves, cards, the pod |
 | `F` | flashlight |
 | `Esc` | pause |
+
+## Controls — phone
+
+The game detects a coarse pointer and switches to touch on its own:
+
+* **left half** — drag anywhere to spawn a thumbstick (walk)
+* **right half** — drag to look
+* **USE** — interact · **LAMP** — flashlight · **RUN** — hold to sprint · **DUCK** — toggle crouch
+* **II** (top right) — pause
+
+It asks for fullscreen + landscape on start (if the browser agrees) and picks the **low** preset on the
+first run: 0.66 render scale, no shadows, fewer particles, bloom still on. Change it any time in
+SETTINGS — that drawer is the whole quality story.
 
 Debug keys: `F1` stats · `F2` noclip · `F3` wireframe · `F4` collision volumes · `F6` post-FX off
 · `F7` light power · `F8` screenshot · `F10` diagnostics bar.

@@ -218,7 +218,14 @@ export class UI {
   buildControls() {
     const wrap = document.createElement('div');
     wrap.className = 'settings help';
-    const rows = [
+    const touchUI = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const rows = touchUI ? [
+      ['LEFT THUMB', 'Move — drag anywhere on the left'],
+      ['RIGHT THUMB', 'Look — drag anywhere on the right'],
+      ['USE', 'Interact'], ['LAMP', 'Flashlight'],
+      ['RUN', 'Hold to sprint'], ['DUCK', 'Toggle crouch'],
+      ['II', 'Pause'], ['LANDSCAPE', 'Recommended'],
+    ] : [
       ['W A S D', 'Move'], ['MOUSE', 'Look'], ['SHIFT', 'Sprint (uses stamina)'],
       ['CTRL / C', 'Crouch'], ['E', 'Interact'], ['F', 'Flashlight'],
       ['ESC', 'Pause'], ['F1', 'Performance stats'], ['F2', 'Noclip (debug)'],

@@ -19,6 +19,9 @@ export class Input {
     this.mouse = { dx: 0, dy: 0 };
     this.locked = false;
     this.enabled = true;
+    /** written by the touch layer, merged with the keyboard in axes() */
+    this.touch = { forward: 0, strafe: 0, sprint: false, crouch: false };
+    this.touchActive = false;
 
     addEventListener('keydown', (e) => {
       if (e.code === 'F5') return;
@@ -40,16 +43,24 @@ export class Input {
     });
   }
   lock(el) { el.requestPointerLock?.(); }
+  /** Touch look feeds the same accumulator the mouse uses. */
+  addLook(dx, dy) { this.mouse.dx += dx; this.mouse.dy += dy; }
+  /** Fire a one-frame action (interact, torch) from a touch button. */
+  trigger(action) { this._pressed.add(action); }
   unlock() { document.exitPointerLock?.(); }
   isDown(a) { return this.enabled && this.down.has(a); }
   pressed(a) { return this._pressed.has(a); }
   endFrame() { this._pressed.clear(); this.mouse.dx = 0; this.mouse.dy = 0; }
   axes() {
+    const kf = (this.isDown('forward') ? 1 : 0) - (this.isDown('back') ? 1 : 0);
+    const ks = (this.isDown('right') ? 1 : 0) - (this.isDown('left') ? 1 : 0);
+    const t = this.touchActive ? this.touch : { forward: 0, strafe: 0, sprint: false, crouch: false };
+    const cl = (v) => (v < -1 ? -1 : v > 1 ? 1 : v);
     return {
-      forward: (this.isDown('forward') ? 1 : 0) - (this.isDown('back') ? 1 : 0),
-      strafe: (this.isDown('right') ? 1 : 0) - (this.isDown('left') ? 1 : 0),
-      sprint: this.isDown('sprint'),
-      crouch: this.isDown('crouch'),
+      forward: cl(kf + t.forward),
+      strafe: cl(ks + t.strafe),
+      sprint: this.isDown('sprint') || t.sprint,
+      crouch: this.isDown('crouch') || t.crouch,
     };
   }
 }
