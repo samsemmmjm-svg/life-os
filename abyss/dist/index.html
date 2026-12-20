@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>PROJECT ABYSS</title>
+  <script type="module" crossorigin src="./assets/index-BEqE8j2N.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-DOtAqCBR.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-CQyDxy2r.css">
+</head>
+<body>
+  <canvas id="gl"></canvas>
+
+  <div id="boot">
+    <div class="boot-in">
+      <div class="boot-kicker">DEEP STATION K-11 · 11,000 M</div>
+      <h1>PROJECT<span>ABYSS</span></h1>
+      <div class="boot-bar"><i id="bootBar"></i></div>
+      <div class="boot-msg" id="bootMsg">PREPARING PRESSURE HULL</div>
+    </div>
+  </div>
+
+  <div id="fatal" hidden>
+    <div class="fatal-in">
+      <h1>SYSTEM FAILURE</h1>
+      <p id="fatalMsg"></p>
+      <pre id="fatalStack"></pre>
+      <button id="fatalReload">RESTART</button>
+    </div>
+  </div>
+
+  <section id="menu" class="screen" hidden>
+    <header class="brand">
+      <div class="kicker">DEEP STATION K-11 — 11,000 METRES</div>
+      <h1>PROJECT<span>ABYSS</span></h1>
+      <p class="tagline">You woke up. The station did not.</p>
+    </header>
+    <nav class="actions">
+      <button id="btnStart" class="cta">BEGIN DESCENT</button>
+      <button data-panel="settings">SETTINGS</button>
+      <button data-panel="controls">CONTROLS</button>
+      <button data-panel="about">ABOUT</button>
+    </nav>
+    <footer class="foot"><span id="menuPreset">PRESET · MEDIUM</span><span id="menuFps">— FPS</span></footer>
+  </section>
+
+  <aside id="drawer" hidden>
+    <div class="drawer-head"><h2 id="drawerTitle">SETTINGS</h2><button id="drawerClose">✕</button></div>
+    <div id="drawerBody"></div>
+    <div class="drawer-foot">Applied instantly · stored locally</div>
+  </aside>
+
+  <div id="hud" hidden>
+    <div class="hud-obj">
+      <div class="lbl">OBJECTIVE</div>
+      <div id="objective">Wake up</div>
+    </div>
+    <div class="hud-bars">
+      <div class="bar"><div class="lbl">VITALS</div><div class="track"><i id="staminaBar"></i></div></div>
+      <div class="bar"><div class="lbl">LAMP</div><div class="track lamp"><i id="batteryBar"></i></div></div>
+    </div>
+    <div class="hud-cards" id="cards"></div>
+    <div class="hud-prompt" id="prompt" hidden><kbd>E</kbd><span id="promptText"></span></div>
+    <div class="hud-toasts" id="toasts"></div>
+    <div class="hud-vignette" id="vignette"></div>
+    <div class="hud-sub" id="subtitles"></div>
+  </div>
+
+  <section id="pause" class="screen dim" hidden>
+    <h2>PAUSED</h2>
+    <nav class="actions">
+      <button id="btnResume" class="cta">RESUME</button>
+      <button data-panel="settings">SETTINGS</button>
+      <button data-panel="controls">CONTROLS</button>
+      <button id="btnQuit">ABANDON</button>
+    </nav>
+  </section>
+
+  <section id="over" class="screen dim" hidden>
+    <h2 id="overTitle">SIGNAL LOST</h2>
+    <p id="overText" class="over-text"></p>
+    <div class="go-stats"><div><span>TIME</span><b id="overTime">0:00</b></div><div><span>CARDS</span><b id="overCards">0/3</b></div></div>
+    <nav class="actions"><button id="btnRetry" class="cta">REINITIATE</button><button id="btnMenu">MAIN MENU</button></nav>
+  </section>
+
+  <div id="perf" hidden></div>
+  <div id="devbar" hidden></div>
+  <div id="toast" hidden></div>
+  <div id="crosshair" hidden></div>
+
+</body>
+</html>
