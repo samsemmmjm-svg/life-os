@@ -296,6 +296,36 @@ ok('engine constructs without a gesture', audio.ready === false);
 audio.start(); audio.footstep(); audio.roar(); audio.alarm(true); audio.leak(true); audio.setVolume(0);
 ok('no-throw before the context exists', true);
 
+/* ───────────────────────── touch controls ───────────────────────── */
+section('TOUCH');
+const css = readFileSync(join(ROOT, 'src/styles.css'), 'utf8');
+const { TouchControls } = await import('../src/core/touch.js');
+const { Input: Input2 } = await import('../src/core/input.js');
+const ti = new Input2();
+const tc = new TouchControls({ input: ti, onPause: () => {} });
+ok('touch layer constructs', !!tc && !!tc.root);
+ok('stick dead zone', TouchControls.stickAxes(0, 0).forward === 0 && TouchControls.stickAxes(0.05, 0.05).strafe === 0);
+ok('push up walks forward', Math.abs(TouchControls.stickAxes(0, -1).forward - 1) < 1e-6);
+ok('push right strafes right', Math.abs(TouchControls.stickAxes(1, 0).strafe - 1) < 1e-6);
+ok('stick is clamped', TouchControls.stickAxes(9, 9).forward <= 1 && TouchControls.stickAxes(-9, 0).strafe >= -1);
+tc.show();
+ok('show arms the input', ti.touchActive === true);
+ti.touch.forward = 1;
+ok('touch feeds axes()', ti.axes().forward === 1);
+tc.hide();
+ok('hide disarms the input', ti.touchActive === false && ti.axes().forward === 0);
+ti.addLook(10, -4);
+ok('touch look shares the mouse accumulator', ti.mouse.dx === 10 && ti.mouse.dy === -4);
+ti.trigger('interact');
+ok('touch buttons fire one-frame actions', ti.pressed('interact'));
+ok('game mounts the touch layer', /TouchControls/.test(readFileSync(join(ROOT, 'src/game.js'), 'utf8')));
+ok('touch styles exist', /#touch/.test(css) && /\.tbtn/.test(css) && /#stick\b/.test(css));
+ok('safe-area aware hud', /safe-area-inset/.test(css));
+for (const id of ['touch', 'stick', 'stickKnob', 'tUse', 'tLamp', 'tRun', 'tCrouch', 'tPause']) {
+  ok(`#${id} in the shell`, ids.includes(id));
+}
+ok('mobile preset defaults to low on touch', /PRESETS\.low/.test(readFileSync(join(ROOT, 'src/core/settings.js'), 'utf8')));
+
 /* ───────────────────────── summary ───────────────────────── */
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) { console.log('\nFAILURES:\n' + failures.map((f) => ' - ' + f).join('\n')); process.exit(1); }

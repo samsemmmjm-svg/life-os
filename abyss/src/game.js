@@ -12,6 +12,7 @@ import { FX, makeLensDroplets } from './world/fx.js';
 import { Player } from './player/player.js';
 import { AudioEngine } from './audio/audio.js';
 import { UI } from './ui/ui.js';
+import { TouchControls } from './core/touch.js';
 
 const SPAWN = new THREE.Vector3(2.0, 0, 3.4);
 const EYE_SEQUENCE = [
@@ -68,9 +69,12 @@ function makeCrackTexture() {
   return t;
 }
 
+const IS_TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 export class Game {
   constructor({ canvas }) {
     this.canvas = canvas;
+    this.isTouch = IS_TOUCH;
     this.settings = new Settings();
     this.input = new Input();
     this.audio = new AudioEngine();
@@ -108,6 +112,10 @@ export class Game {
       },
     });
     this.ui.setBoot(0.04, 'SPINNING UP REACTOR');
+    if (this.isTouch) {
+      document.body.classList.add('touch');
+      this.touch = new TouchControls({ input: this.input, onPause: () => this.togglePause() });
+    }
 
     const renderer = new THREE.WebGLRenderer({
       canvas: this.canvas, antialias: !!S.get('antialias'), powerPreference: 'high-performance',
@@ -175,6 +183,7 @@ export class Game {
 
     addEventListener('resize', () => this.onResize());
     document.addEventListener('pointerlockchange', () => {
+      if (this.isTouch) return;
       if (!document.pointerLockElement && this.state.phase === 'playing' && !this._suppressPause) this.pause();
     });
     document.addEventListener('keydown', (e) => {
@@ -184,6 +193,7 @@ export class Game {
       }
     });
     this.canvas.addEventListener('click', () => {
+      if (this.isTouch) return;
       if (this.state.phase === 'playing' && !document.pointerLockElement) this.input.lock(this.canvas);
     });
 
@@ -286,7 +296,8 @@ export class Game {
     this.ui.setObjective(this.objectiveText());
     this.state.phase = 'playing';
     this.state.time = 0;
-    this.input.lock(this.canvas);
+    if (this.isTouch) { this.touch?.show(); this.goFullscreen(); }
+    else this.input.lock(this.canvas);
     this.audio.setHum(0.02);
     setTimeout(() => this.ui.subtitle('You are awake. The station is not.', 5200), 1200);
   }
@@ -295,6 +306,7 @@ export class Game {
     if (this.state.phase !== 'playing') return;
     this.state.phase = 'paused';
     this.ui.showPause();
+    this.touch?.hide();
     this.input.unlock();
   }
 
@@ -302,7 +314,20 @@ export class Game {
     if (this.state.phase !== 'paused') return;
     this.ui.hidePause();
     this.state.phase = 'playing';
-    this.input.lock(this.canvas);
+    if (this.isTouch) this.touch?.show();
+    else this.input.lock(this.canvas);
+  }
+
+  togglePause() {
+    if (this.state.phase === 'playing') this.pause();
+    else if (this.state.phase === 'paused') this.resume();
+  }
+
+  async goFullscreen() {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+      await screen.orientation?.lock?.('landscape');
+    } catch { /* browser refused — the game still runs */ }
   }
 
   toMenu() {
@@ -312,6 +337,7 @@ export class Game {
     this.ui.hideOver();
     this.ui.hideHud();
     this.ui.showMenu();
+    this.touch?.hide();
     this.input.unlock();
     this.restart(true);
     this.audio.alarm(false);
@@ -338,7 +364,6 @@ export class Game {
     this.audio.leak(false);
     for (const l of this.lights) l.intensity = l.userData.base;
     for (const l of this.emergencyLights) l.intensity = 0;
-    const layerSwap = this.widgets.find((w) => w.id === 'gen_valve_0');
     this.player.spawn(SPAWN, 0);
     this.player.toggleFlashlight(true);
     this.ui.setCards(0, 3);
@@ -349,7 +374,8 @@ export class Game {
       this.ui.showHud();
       this.ui.setObjective(this.objectiveText());
       this.state.phase = 'playing';
-      this.input.lock(this.canvas);
+      if (this.isTouch) this.touch?.show();
+      else this.input.lock(this.canvas);
     }
   }
 
@@ -594,6 +620,7 @@ export class Game {
     this.state.won = true;
     this.state.phase = 'won';
     this.audio.alarm(false);
+    this.touch?.hide();
     this.input.unlock();
     this.ui.showOver({
       win: true, time: this.fmtTime(this.state.time), cards: this.state.cards,
@@ -606,6 +633,7 @@ export class Game {
     this.state.dead = true;
     this.state.phase = 'dead';
     this.audio.alarm(false);
+    this.touch?.hide();
     this.input.unlock();
     this.ui.showOver({
       win: false, time: this.fmtTime(this.state.time), cards: this.state.cards,

@@ -27,7 +27,11 @@ export class Settings {
     this.preset = 'medium';
     this.values = { ...PRESETS.medium };
     this.listeners = new Set();
-    this.load();
+    const stored = this.load();
+    if (!stored && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) {
+      this.preset = 'low';
+      this.values = { ...PRESETS.low };
+    }
   }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { for (const fn of this.listeners) { try { fn(this); } catch (e) { console.warn(e); } } }
@@ -43,9 +47,10 @@ export class Settings {
   load() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (!raw) return;
+      if (!raw) return false;
       const d = JSON.parse(raw);
-      if (d && d.values) { this.values = { ...PRESETS.medium, ...d.values }; this.preset = d.preset || 'custom'; }
+      if (d && d.values) { this.values = { ...PRESETS.medium, ...d.values }; this.preset = d.preset || 'custom'; return true; }
     } catch {}
+    return false;
   }
 }
