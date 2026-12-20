@@ -8,6 +8,7 @@ on:
       - 'wirdi/**'
       - 'game/**'
       - 'gravity-zero/dist/**'
+      - 'abyss/dist/**'
       - 'manga-color/**'
       - 'meme-muscles/**'
       - '.github/workflows/wirdi-pages.yml'
@@ -37,8 +38,9 @@ jobs:
           enablement: true
       - name: Assemble site (wirdi + game + manga-color + meme-muscles + gravity-zero)
         run: |
-          mkdir -p site/game site/manga-color site/meme-muscles site/gravity-zero
+          mkdir -p site/game site/manga-color site/meme-muscles site/gravity-zero site/abyss
           cp -R gravity-zero/dist/. site/gravity-zero/
+          cp -R abyss/dist/. site/abyss/
           cp -R wirdi/. site/
           cp game/DRAGON_BALL_PIXEL_WARRIORS.html site/game/index.html
           cp -R manga-color/. site/manga-color/
