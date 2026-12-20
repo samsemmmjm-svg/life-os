@@ -156,7 +156,7 @@ export class Eye {
     this.massUniforms = { uTime: { value: 0 }, uOpacity: { value: 0 } };
 
     this.eye = new THREE.Mesh(
-      new THREE.SphereGeometry(6.2, 72, 54),
+      new THREE.SphereGeometry(3.4, 72, 54),
       new THREE.ShaderMaterial({
         vertexShader: EYE_VERT, fragmentShader: EYE_FRAG, uniforms: this.uniforms,
         transparent: true, depthWrite: true, fog: true,
@@ -165,25 +165,25 @@ export class Eye {
     this.group.add(this.eye);
 
     this.mass = new THREE.Mesh(
-      new THREE.SphereGeometry(11.5, 40, 30),
+      new THREE.SphereGeometry(6.2, 40, 30),
       new THREE.ShaderMaterial({
         vertexShader: VERT_MASS, fragmentShader: MASS_FRAG, uniforms: this.massUniforms,
         transparent: true, depthWrite: false, fog: true,
       })
     );
-    this.mass.position.z = -3.5;
+    this.mass.position.z = -2.1;
     this.group.add(this.mass);
 
     // pressure haze in front of the eye, so it reads as *behind* water
     this.haze = new THREE.Mesh(
-      new THREE.PlaneGeometry(30, 22),
+      new THREE.PlaneGeometry(22, 16),
       new THREE.MeshBasicMaterial({
         color: 0x0a2230, transparent: true, opacity: 0.32, depthWrite: false,
         blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       })
     );
-    this.haze.position.set(-8.4, 0, 0);
-    this.haze.rotation.y = -Math.PI / 2;
+    this.haze.position.set(anchor.x + 6.4, anchor.y, anchor.z);
+    this.haze.rotation.y = Math.PI / 2;
     this.haze.visible = false;
     scene.add(this.haze);
 

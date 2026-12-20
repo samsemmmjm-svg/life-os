@@ -89,6 +89,7 @@ export class Game {
     this.widgets = [];
     this._seq = null;
     this._fpsAcc = 0; this._fpsFrames = 0; this._fps = 0;
+    this._sparkT = 3.5;
     this._promptTarget = null;
   }
 
@@ -368,6 +369,7 @@ export class Game {
       }
       this.player.light.castShadow = !!S.get('flashlightShadow');
     }
+    if (key === 'showFps') this.diag.toggle(!!S.get('showFps'));
     if (key === 'volume' || key === 'muted') this.audio.setVolume(S.get('volume')), this.audio.setMuted(!!S.get('muted'));
     this.ui.setPreset(S.presetName);
   }
@@ -712,6 +714,28 @@ export class Game {
       this.camera.rotation.y += (Math.random() - 0.5) * k * 2;
       this.camera.position.x += (Math.random() - 0.5) * k * 0.6;
       this.camera.position.z += (Math.random() - 0.5) * k * 0.6;
+    }
+
+    // ── ambient electrical failure
+    if (playing) {
+      this._sparkT -= dt;
+      if (this._sparkT <= 0) {
+        this._sparkT = 4 + Math.random() * 7;
+        const room = this.player.roomOf;
+        const spots = {
+          generator: [[15.4, 1.6, -41], [6.2, 2.0, -35], [12, 3.6, -38]],
+          security: [[7.1, 1.8, -58], [-7.4, 2.2, -52], [0, 3.3, -60]],
+          corridor: [[2.1, 2.2, -14], [-2.0, 2.3, -22]],
+          pod: [[6.2, 2.4, -66], [-4.4, 1.2, -72]],
+          tunnel: [[4.0, 2.6, -34]],
+          medical: [[5.4, 2.4, 0], [-5.4, 2.6, 4]],
+        }[room];
+        if (spots) {
+          const p = spots[(Math.random() * spots.length) | 0];
+          this.fx.burst({ x: p[0], y: p[1], z: p[2] }, 12 + (Math.random() * 10) | 0);
+          if (Math.random() > 0.55) this.audio.click();
+        }
+      }
     }
 
     // ── eye

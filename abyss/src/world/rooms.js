@@ -224,7 +224,7 @@ function tunnelRoom(b, M, out) {
     { id: 'tun_door_s', type: 'door', label: 'SECURITY', pos: [0, 1.4, -49.6] },
   );
   out.walkables.push({ x0: r.x0 + 0.35, x1: r.x1 - 0.3, z0: r.z0 + 0.2, z1: r.z1 - 0.2, tag: 'tunnel' });
-  out.eyeAnchor = new THREE.Vector3(-19, 3.6, -38);
+  out.eyeAnchor = new THREE.Vector3(-14, 3.2, -38);
 }
 
 function generatorRoom(b, M, out) {
