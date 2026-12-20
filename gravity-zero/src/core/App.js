@@ -28,6 +28,12 @@ export class App {
   }
 
   async init() {
+    // first run on a phone/tablet: start on LOW so the opening frame is not a slideshow
+    try {
+      const coarse = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+      if (coarse && !localStorage.getItem('gz.settings.v1')) this.settings.applyPreset('low');
+    } catch { /* matchMedia unavailable */ }
+
     const bootMsg = document.getElementById('bootMsg');
     const bootBar = document.getElementById('bootBar');
     const step = (pct, msg) => {
@@ -90,6 +96,7 @@ export class App {
 
     this._buildDebugTools();
     this._bindEvents();
+    this._bindTouch();
     this.applySettings();
     if (location.search.includes('debug')) {
       this.diag.toggle(true);
@@ -269,6 +276,23 @@ export class App {
   }
 
   // ------------------------------------------------------------------ events
+  _bindTouch() {
+    const pad = document.getElementById('touch');
+    const touchDevice = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    if (!pad || !touchDevice) return;
+    pad.hidden = false;
+    document.body.classList.add('touch');
+    for (const btn of pad.querySelectorAll('.tbtn')) {
+      const act = btn.dataset.act;
+      const on = (e) => { e.preventDefault(); btn.classList.add('on'); this.input.setVirtual(act, true); };
+      const off = (e) => { e.preventDefault(); btn.classList.remove('on'); this.input.setVirtual(act, false); };
+      btn.addEventListener('pointerdown', on);
+      btn.addEventListener('pointerup', off);
+      btn.addEventListener('pointercancel', off);
+      btn.addEventListener('pointerleave', off);
+    }
+  }
+
   _bindEvents() {
     addEventListener('resize', () => this._onResize());
     addEventListener('orientationchange', () => setTimeout(() => this._onResize(), 120));

@@ -19,6 +19,7 @@ const MAP = {
 export class Input {
   constructor(target = window) {
     this.down = new Set();
+    this.virtual = new Set();          // touch buttons feed the same actions
     this._pressed = new Set();
     this.enabled = true;
     this.pointer = { x: 0, y: 0, dx: 0, dy: 0, dragging: false };
@@ -51,7 +52,16 @@ export class Input {
     }
   }
 
-  isDown(action) { return this.enabled && this.down.has(action); }
+  isDown(action) { return this.enabled && (this.down.has(action) || this.virtual.has(action)); }
+
+  setVirtual(action, on) {
+    if (on) {
+      if (!this.virtual.has(action)) this._pressed.add(action);
+      this.virtual.add(action);
+    } else {
+      this.virtual.delete(action);
+    }
+  }
   pressed(action) { return this._pressed.has(action); }
   endFrame() { this._pressed.clear(); this.pointer.dx = 0; this.pointer.dy = 0; }
 
