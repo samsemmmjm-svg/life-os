@@ -60,6 +60,38 @@ def ar(text: str) -> str:
     return _shape_cache[text]
 
 
+import unicodedata
+_cmaps: dict[str, dict] = {}
+_from_fonts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts")
+
+
+def ar_for(text: str, font_name: str = "Lalezar-Regular") -> str:
+    """Shape for a specific font. Lalezar/Baloo ship without several final/medial
+    presentation forms, so any missing glyph falls back to its base letter
+    (same shape, just unjoined) instead of printing a tofu box."""
+    global _cmaps
+    if font_name not in _cmaps:
+        from fontTools.ttLib import TTFont
+        path = os.path.join(_from_fonts, f"{font_name}.ttf")
+        _cmaps[font_name] = TTFont(path).getBestCmap()
+    cm = _cmaps[font_name]
+    out = []
+    for ch in ar(text):
+        if ch.isspace() or ord(ch) in cm:
+            out.append(ch)
+            continue
+        dec = unicodedata.decomposition(ch)
+        base = None
+        if dec and ">" in dec:
+            part = dec.split()[-1]
+            try:
+                base = int(part, 16)
+            except ValueError:
+                base = None
+        out.append(chr(base) if base and base in cm else ch)
+    return "".join(out)
+
+
 class Studio:
     def __init__(self, scene: dict, fonts_dir: str = "fonts", chrome: bool = True):
         self.chrome = chrome

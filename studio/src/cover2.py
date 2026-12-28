@@ -6,7 +6,7 @@ display Arabic (Lalezar). Everything drawn in code, no assets.
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image, ImageDraw, ImageFont
-from engine import ar
+from engine import ar, ar_for
 
 W, H = 1280, 720
 CREAM = (247, 242, 231)
@@ -27,7 +27,7 @@ def F(size, name="Lalezar-Regular"):
 def out(d, fn, w=9, fill=INK):
     fn(d, w, fill)
 
-def star(cx, cy, r1, r2, n=8, rot=0.0):
+def star_for(cx, cy, r1, r2, n=8, rot=0.0):
     pts = []
     for i in range(n * 2):
         r = r1 if i % 2 == 0 else r2
@@ -75,20 +75,20 @@ def halftone(d, step=26, r=2):
 
 def badge(d, text="DEEP SIGNAL · الحلقة ٠١"):
     f = F(30)
-    w = d.textlength(ar(text), font=f)
+    w = d.textlength(ar_for(text, "Lalezar-Regular"), font=f)
     d.rounded_rectangle([30, 26, 30 + w + 40, 78], radius=26, fill=INK)
-    d.text((30 + w + 20, 52), ar(text), font=f, fill=CREAM, anchor="rm")
+    d.text((30 + w + 20, 52), ar_for(text, "Lalezar-Regular"), font=f, fill=CREAM, anchor="rm")
 
 def headline(d, lines, y0, size=118, lead=None, accent=None):
     f = F(size)
     lead = lead or int(size * 1.02)
     for i, line in enumerate(lines):
         y = y0 + i * lead
-        tw = d.textlength(ar(line), font=f)
+        tw = d.textlength(ar_for(line, "Lalezar-Regular"), font=f)
         if accent is not None and i == accent:
             d.rounded_rectangle([W / 2 - tw / 2 - 26, y - size * 0.66, W / 2 + tw / 2 + 26, y + size * 0.34],
                                 radius=14, fill=YELLOW, outline=INK, width=6)
-        d.text((W / 2, y), ar(line), font=f, fill=INK, anchor="mm")
+        d.text((W / 2, y), ar_for(line, "Lalezar-Regular"), font=f, fill=INK, anchor="mm")
 
 def cover_plug():
     img = Image.new("RGB", (W, H), CREAM)
@@ -99,7 +99,7 @@ def cover_plug():
     d.ellipse([300 - 30, 340 - 30, 300 + 30, 340 + 30], fill=(255, 255, 255, 60))
     plug(d, 720, 250)
     for (sx, sy, rr) in [(470, 150, 46), (508, 300, 26), (440, 236, 18)]:
-        d.polygon(star(sx, sy, rr, rr * 0.34, 8, 0.3), fill=YELLOW, outline=INK, width=5)
+        d.polygon(star_for(sx, sy, rr, rr * 0.34, 8, 0.3), fill=YELLOW, outline=INK, width=5)
     headline(d, ["مين يطفّي", "الإنترنت؟"], 522, 100, 106, accent=1)
     return img
 
@@ -111,9 +111,9 @@ def cover_number():
             d.ellipse([x, y, x + 3, y + 3], fill=(232, 180, 30))
     badge(d)
     big = F(330)
-    d.text((W / 2, 300), ar("٩٩٪"), font=big, fill=INK, anchor="mm")
-    d.text((W / 2, 470), ar("من الإنترنت"), font=F(96), fill=INK, anchor="mm")
-    d.text((W / 2, 570), ar("تحت البحر"), font=F(96), fill=(228, 72, 62), anchor="mm")
+    d.text((W / 2, 300), ar_for("٩٩٪", "Lalezar-Regular"), font=big, fill=INK, anchor="mm")
+    d.text((W / 2, 470), ar_for("من الإنترنت", "Lalezar-Regular"), font=F(96), fill=INK, anchor="mm")
+    d.text((W / 2, 570), ar_for("تحت البحر", "Lalezar-Regular"), font=F(96), fill=(228, 72, 62), anchor="mm")
     d.line([(140, 640), (1140, 640)], fill=INK, width=8)
     return img
 
@@ -198,7 +198,7 @@ def cover_grid():
     d = ImageDraw.Draw(img)
     halftone(d)
     f = F(112)
-    d.text((W / 2, 86), ar("١٢ نقطة قطع"), font=f, fill=INK, anchor="mm")
+    d.text((W / 2, 86), ar_for("١٢ نقطة قطع", "Lalezar-Regular"), font=f, fill=INK, anchor="mm")
     cols, rows = 4, 3
     cw, chh = 268, 148
     x0 = (W - cols * cw - (cols - 1) * 14) / 2
@@ -210,10 +210,10 @@ def cover_grid():
         d.rounded_rectangle([x, y, x + cw, y + chh], radius=10, fill=tint, outline=INK, width=6)
         fn(d, x + 34, y + 12, 96)
         lf = F(38)
-        tw = d.textlength(ar(label), font=lf)
+        tw = d.textlength(ar_for(label, "Lalezar-Regular"), font=lf)
         d.rounded_rectangle([x + cw / 2 - tw / 2 - 12, y + chh - 46, x + cw / 2 + tw / 2 + 12, y + chh - 4],
                             radius=8, fill=CREAM, outline=INK, width=4)
-        d.text((x + cw / 2, y + chh - 25), ar(label), font=lf, fill=INK, anchor="mm")
+        d.text((x + cw / 2, y + chh - 25), ar_for(label, "Lalezar-Regular"), font=lf, fill=INK, anchor="mm")
     return img
 
 def main():
