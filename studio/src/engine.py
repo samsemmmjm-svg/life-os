@@ -281,7 +281,10 @@ class Studio:
         if note:
             fn = self.font("Amiri-Regular", 44)
             a = ease_out_expo(max(0, (lt - 0.5) / 0.6))
-            self.text(draw, (right, y + (len(lines) - 1) * lead + 124), note, fn, (150, 174, 196), alpha=a)
+            # ink height, not the nominal size: NotoKufi's glyphs hang ~0.45x below
+            # the anchor, which is how a note ended up printed through a headline
+            bottom = y + (len(lines) - 1) * lead + ft.getbbox("أبجد")[3]
+            self.text(draw, (right, bottom + 26), note, fn, (150, 174, 196), alpha=a)
 
     def _draw_timeline(self, draw, shot, lt):
         """Episode spine: one segment per shot, RTL, filling as the film runs."""
