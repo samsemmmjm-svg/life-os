@@ -24,7 +24,6 @@ def head_faceless(d, cx, cy, s, w):
     # wavy fringe
     for k in (-0.62, -0.2, 0.22, 0.64):
         d.ellipse([cx+k*s-s*0.26, cy-s*0.10-s*0.22, cx+k*s+s*0.26, cy-s*0.10+s*0.26], fill=HAIR)
-    d.pieslice([cx-s*1.09, cy-s*1.12, cx+s*1.09, cy+s*0.62], 180, 360, outline=None)
     for k in (-1,1):
         d.arc([cx+k*s*0.95-s*0.42, cy-s*0.30-s*0.45, cx+k*s*0.95+s*0.42, cy-s*0.30+s*0.45], 300, 60, fill=INK, width=w)
     # cowlick
@@ -92,7 +91,7 @@ def sheet(path):
         for (pose,pl), x in zip(poses, cols):
             figure(img, x, cy, s, kind, pose)
             d.text((x, cy+250), ar_for(pl), font=F(28), fill=(120,104,82), anchor="mm")
-        d.text((145, cy-150), ar_for(label), font=F(38), fill=INK, anchor="mm")
+        d.text((150, cy-148), ar_for(label), font=F(30), fill=INK, anchor="mm")
         ic = Image.new("RGB",(240,260),CREAM)
         figure(ic, 120, 110, 34, kind, "idle")
         img.paste(ic.resize((84,91), Image.LANCZOS), (103, cy-70))
