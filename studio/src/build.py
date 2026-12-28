@@ -30,6 +30,8 @@ def decode(path, sr=A.SR):
 
 def retime(scene, fps, vo_dir="."):
     for s in scene["shots"]:
+        if not s.get("vo"):
+            continue
         dur = probe(os.path.join(vo_dir, s["vo"])) + 0.70
         s["dur"] = max(2.6, round(dur * fps) / fps)
     return scene
@@ -70,6 +72,8 @@ def main():
     bed = A.build_bed(total, starts)
     vo_data, vo_off = [], []
     for s in scene["shots"]:
+        if not s.get("vo"):
+            continue
         p = os.path.join(".", s["vo"])
         if os.path.exists(p):
             vo_data.append(decode(p))
@@ -87,7 +91,7 @@ def main():
            "-af", "loudnorm=I=-18:TP=-1.5:LRA=11",
            "-c:v", "libx264", "-preset", "medium", "-crf", str(args.crf),
            "-pix_fmt", "yuv420p", "-profile:v", "high", "-movflags", "+faststart",
-           "-c:a", "aac", "-b:a", "192k", "-shortest", args.out]
+           "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", args.out]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
     frames = int(round(total * args.fps))
     import time

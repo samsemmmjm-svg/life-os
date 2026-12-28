@@ -186,7 +186,7 @@ class Studio:
             self._draw_head(draw, t)
             self._draw_scale(draw, shot)
         vis = shot.get("vis")
-        if vis in ("ladder", "compare", "grid"):
+        if vis in ("ladder", "compare", "grid", "index"):
             modules.draw(self, draw, shot, lt)
         else:
             self._draw_clock(draw, shot, lt)
@@ -249,13 +249,13 @@ class Studio:
         lab = shot.get("clock_label", "مضى منذ الانقطاع")
         if lab:
             fl = self.font("NotoKufi", 26, 500)
-            self.text(draw, (SAFE_X + 100, top + size + 48), lab, fl, (110, 136, 156), anchor="la")
+            self.text(draw, (SAFE_X + 100, top + size + 42), lab, fl, (110, 136, 156), anchor="la")
         ch = shot.get("chapter", "")
         if ch:
             a = ease_out_expo(max(0, (lt - 0.12) / 0.5))
             fc = self.font("NotoKufi", 32, 700)
             w = draw.textlength(ar(ch), font=fc)
-            y = top + size + 116
+            y = top + size + 132
             draw.rectangle([SAFE_X + 96, y - 10, SAFE_X + 96 + w + 40, y + 48], fill=(255, 122, 47, int(240 * a)))
             self.text(draw, (SAFE_X + 96 + w + 22, y), ch, fc, (10, 14, 18), anchor="ra", alpha=a)
 

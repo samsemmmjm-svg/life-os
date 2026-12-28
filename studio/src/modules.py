@@ -139,12 +139,51 @@ def compare(st, d, shot, lt, top=G_Y0):
             st.text(d, (x1 - w - 16, ty), label, fp, e.AMBER, anchor="rm", alpha=min(1, grow * 1.5))
         # label sits under its share, right-aligned to the segment edge for RTL
         la = e.ease_out_expo(max(0.0, (lt - 0.55 - i * 0.10) / 0.5))
-        st.text(d, (x1, y + h + 30), it["label"], fl, e.INK if hot else (158, 182, 202), anchor="ra", alpha=la)
+        # a sliver at the far left can't anchor right — it would break the safe area
+        wide = x1 - left > 240
+        ax, anc = (x1, "ra") if wide else (left, "la")
+        st.text(d, (ax, y + h + 30), it["label"], fl, e.INK if hot else (158, 182, 202), anchor=anc, alpha=la)
         if it.get("note"):
-            st.text(d, (x1, y + h + 76), it["note"], fn, (126, 150, 170), anchor="ra", alpha=la)
+            st.text(d, (ax, y + h + 76), it["note"], fn, (126, 150, 170), anchor=anc, alpha=la)
     lab = shot.get("axis")
     if lab:  # left side: the caption note owns the right
         st.text(d, (left, y - 20), lab, st.font("NotoKufi", 22, 500), (96, 120, 140), anchor="la")
+
+
+# ───────────────────────────────── index ──────────────────────────────────
+def index_board(st, d, shot, lt, top=G_Y0):
+    """The promise screen: every entry of the film on one board, numbered RTL.
+    Cards are one line each — a board you can scan in two seconds, not a poster."""
+    e = _e()
+    items = shot["items"]
+    cols = shot.get("cols", 4)
+    rows = (len(items) + cols - 1) // cols
+    right = e.W - e.SAFE_X - 10
+    left = e.SAFE_X + 150
+    span = right - left
+    cw = span / cols
+    ch = 84
+    block = rows * ch + (rows - 1) * 14
+    y0 = top + max(0, ((G_Y1 - top) - block) / 2)
+    fn = st.font("NotoKufi", 44, 860)
+    fl = st.font("Amiri-Regular", 29)
+    for i, it in enumerate(items):
+        p = max(0.0, min(1.0, (lt - 0.16 - i * 0.08) / 0.40))
+        if p <= 0:
+            continue
+        g = e.ease_out_expo(p)
+        r, c = divmod(i, cols)          # RTL: first item top-right
+        cx1 = right - c * cw
+        cx0 = cx1 - cw + 16
+        cy0 = y0 + r * (ch + 14)
+        cy1 = cy0 + ch
+        cyc = (cy0 + cy1) / 2
+        hot = i == shot.get("active", -1)
+        d.rectangle([cx0, cy0, cx1, cy1], fill=(255, 122, 47, int(232 * g)) if hot else (17, 28, 40, int(222 * g)))
+        if not hot:
+            d.line([(cx0, cy1), (cx1, cy1)], fill=(66, 92, 114, int(210 * g)), width=2)
+        st.text(d, (cx1 - 16, cyc), f"{i + 1:02d}", fn, e.BG0 if hot else (255, 122, 47), anchor="rm", alpha=g)
+        st.text(d, (cx1 - 96, cyc), it, fl, e.BG0 if hot else (196, 216, 230), anchor="rm", alpha=g)
 
 
 # ───────────────────────────────── grid ──────────────────────────────────
@@ -192,7 +231,7 @@ def grid(st, d, shot, lt, top=G_Y0):
         st.text(d, (e.W - e.SAFE_X, G_Y1 + 16), lab, st.font("NotoKufi", 22, 500), (96, 120, 140))
 
 
-MODULES = {"ladder": ladder, "compare": compare, "grid": grid}
+MODULES = {"ladder": ladder, "compare": compare, "grid": grid, "index": index_board}
 
 
 def band_top(st, shot):

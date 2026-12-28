@@ -35,7 +35,7 @@ def main(path):
 
     # ML2 every beat has time to be read (3 words/s + 0.5s)
     for s in shots:
-        words = sum(len(l.split()) for l in s.get("title", [])) + len(s.get("note", "").split())
+        words = sum(len(l.split()) for l in s.get("title", [])) + len((s.get("note") or "").split())
         need = 0.5 + words / 3.0
         if need > s["dur"]:
             blocks.append(f"ML2 {s['id']}: {words} words need {need:.1f}s, shot is {s['dur']:.1f}s")
@@ -88,7 +88,7 @@ def main(path):
     for font in ("NotoKufi.ttf", "Amiri-Regular.ttf"):
         cmap = TTFont(f"fonts/{font}").getBestCmap()
         for s in shots:
-            chunks = list(s.get("title", [])) + [s.get("note", ""), s.get("kicker", ""), s.get("chapter", ""), s.get("clock", "")]
+            chunks = list(s.get("title", [])) + [s.get("note") or "", s.get("kicker") or "", s.get("chapter") or "", s.get("clock") or ""]
             for chunk in chunks:
                 if not chunk:
                     continue
